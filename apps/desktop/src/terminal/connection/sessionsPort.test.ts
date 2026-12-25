@@ -8,12 +8,14 @@ vi.mock("../../ipc", () => ({
   writeStdinBinary: vi.fn(async () => {}),
   resizePty: vi.fn(async () => {}),
   onSessionStatus: vi.fn(async () => () => {}),
+  onSessionLatency: vi.fn(async () => () => {}),
 }));
 
 import { ipcSessionsPort } from "./sessionsPort";
 import {
   connect,
   disconnect,
+  onSessionLatency,
   onSessionStatus,
   readOutput,
   resizePty,
@@ -31,6 +33,8 @@ describe("ipcSessionsPort", () => {
     await ipcSessionsPort.resizePty("s1", 100, 30);
     const handler = (): void => {};
     await ipcSessionsPort.onSessionStatus(handler);
+    const latencyHandler = (): void => {};
+    await ipcSessionsPort.onSessionLatency(latencyHandler);
 
     expect(connect).toHaveBeenCalledWith("s1", "dev-1", 80, 24, "/rec.log");
     expect(disconnect).toHaveBeenCalledWith("s1");
@@ -39,6 +43,7 @@ describe("ipcSessionsPort", () => {
     expect(writeStdinBinary).toHaveBeenCalledWith("s1", "\x1b");
     expect(resizePty).toHaveBeenCalledWith("s1", 100, 30);
     expect(onSessionStatus).toHaveBeenCalledWith(handler);
+    expect(onSessionLatency).toHaveBeenCalledWith(latencyHandler);
   });
 
   it("picks a fresh session id each time", () => {

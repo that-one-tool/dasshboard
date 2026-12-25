@@ -39,6 +39,8 @@ Testing). Module names differ per side (`commands/host_keys.rs` ↔
   `target`; `test_connection` resolves its own.
   `conn_log` writes its lifecycle lines (connect timing, auth outcome, host-key
   verdict, why a link ended); the handler's `with_purpose` names the use.
+  `latency` pings a shell or tunnel every 5 s for its round-trip time; keepalive
+  0 means no pings and no value.
 - `app_log.rs` — diagnostic log (`info`/`warn`/`error`): last 2000 lines in
   memory plus stderr; use it, not `eprintln!`. It escapes control characters
   (server text). Never secrets, prompt answers or terminal data.

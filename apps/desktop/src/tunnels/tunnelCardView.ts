@@ -5,6 +5,7 @@
 import type { Forward, ForwardKind, SshDevice, TunnelStatus } from "../ipc";
 import { t } from "../i18n";
 import { copyIcon, playIcon, stopIcon, wifiIcon, wifiOffIcon } from "../ui/icons";
+import { formatLatency } from "../ui/latency";
 import {
   copyTarget,
   forwardEndpoint,
@@ -33,18 +34,32 @@ export function makeTunnelCardShell(): string {
     `;
 }
 
-/** Replaces `body`'s content; `findActiveState` gives a device's running tunnel. */
+/** What a card shows of a device: its running tunnel and that one's latency. */
+export interface TunnelCardSource {
+  findActiveState(deviceId: string): DeviceTunnelState | undefined;
+  findLatency(deviceId: string): number | null;
+}
+
+/** Replaces `body`'s content. */
 export function renderTunnelCards(
   body: HTMLElement,
   devices: SshDevice[],
-  findActiveState: (deviceId: string) => DeviceTunnelState | undefined,
+  source: TunnelCardSource,
   actions: TunnelCardActions,
 ): void {
   if (devices.length === 0) {
     body.replaceChildren(makeEmptyEl());
     return;
   }
-  body.replaceChildren(...devices.map((device) => makeDeviceCardEl(device, findActiveState(device.id), actions)));
+  body.replaceChildren(...devices.map((device) => makeDeviceCardEl(device, source, actions)));
+}
+
+/** Shows a device's latency in its card without redrawing it; null hides it. */
+export function showCardLatency(body: HTMLElement, deviceId: string, latencyMs: number | null): void {
+  const cards = [...body.querySelectorAll<HTMLElement>(".tunnel-card")];
+  const card = cards.find((candidate) => candidate.dataset.deviceId === deviceId);
+  const latency = card?.querySelector<HTMLElement>(".tunnel-card-latency");
+  if (latency) fillLatencyEl(latency, latencyMs);
 }
 
 function makeEmptyEl(): HTMLElement {
@@ -54,18 +69,36 @@ function makeEmptyEl(): HTMLElement {
   return empty;
 }
 
-function makeDeviceCardEl(device: SshDevice, state: DeviceTunnelState | undefined, actions: TunnelCardActions): HTMLElement {
+function makeDeviceCardEl(device: SshDevice, source: TunnelCardSource, actions: TunnelCardActions): HTMLElement {
+  const state = source.findActiveState(device.id);
   const card = document.createElement("div");
   card.className = "tunnel-card";
   card.dataset.deviceId = device.id;
   const header = document.createElement("div");
   header.className = "tunnel-card-header";
-  const title = document.createElement("span");
-  title.className = "tunnel-card-name";
-  title.textContent = device.name;
+  const title = makeTitleEl(device.name, source.findLatency(device.id));
   header.append(title, makeStatusIconEl(state?.status ?? "stopped"), makeAllActionEl(device, state !== undefined, actions));
   card.append(header, makeForwardListEl(device, state, actions));
   return card;
+}
+
+/** The device's name followed by its latency, which stays hidden without one. */
+function makeTitleEl(deviceName: string, latencyMs: number | null): HTMLElement {
+  const title = document.createElement("div");
+  title.className = "tunnel-card-title";
+  const name = document.createElement("span");
+  name.className = "tunnel-card-name";
+  name.textContent = deviceName;
+  const latency = document.createElement("span");
+  latency.className = "tunnel-card-latency";
+  fillLatencyEl(latency, latencyMs);
+  title.append(name, latency);
+  return title;
+}
+
+function fillLatencyEl(latency: HTMLElement, latencyMs: number | null): void {
+  latency.hidden = latencyMs === null;
+  latency.textContent = latencyMs === null ? "" : formatLatency(latencyMs);
 }
 
 function makeAllActionEl(device: SshDevice, running: boolean, actions: TunnelCardActions): HTMLButtonElement {

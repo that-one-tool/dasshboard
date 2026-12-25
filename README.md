@@ -29,6 +29,8 @@
   (`-R`) and dynamic SOCKS (`-D`) port forwards, started one by one or all at
   once, that resume as you left them (or auto-start), keepalive and
   auto-reconnect (terminals and tunnels).
+- **Latency** — SSH terminals and tunnels show their latest latency, when
+  keepalive is on.
 - **SFTP browser** — docked file panel with folder transfers, a background queue,
   bulk actions, bookmarks and chmod.
 - **Edit remote files** — open a remote file in your editor; every save is

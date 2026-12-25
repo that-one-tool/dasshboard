@@ -29,7 +29,7 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
   splitters.
 - `terminal/` — terminal pane. `pane.ts` only renders and wires; its parts
   live in `pane/`: overlay, paste, host-key and auth-prompt dialogs, search
-  bar, links, save output, output recording. `connection/terminalConnection`
+  bar, links, status chip, terminal view, output file, output recording. `connection/terminalConnection`
   (DOM-free) owns the session: connect, disconnect, cancel, send, resize,
   dispose → `onChange`, `state()`; adopt/stale sessions (`sessionSlot`),
   user vs unexpected drop, reconnect budget. It talks to the backend through
@@ -39,14 +39,15 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
   responding; keys wait and go out in order if it answers); one that fails
   or hangs past 30 s stops input for good (chip asks to reconnect; later keys
   are dropped, a new session gets a new queue). `timeout` (`withTimeout`)
-  bounds a read.
+  bounds a read. Latency arrives in its own events, not as a status.
 - `devices/` — device editor, validation, port-forward editor, import risks.
   `deviceManager` only wires its parts in `manager/`; `form/` reads, fills and
   builds the device dialog's form. `deviceCatalog` behind `devicesPort`
   (`ipcDevicesPort`; tests use `FakeDevicesPort`).
 - `tunnels/` — Tunnels sidebar card. `tunnelSupervisor` (DOM-free) runs
   start/stop, status, edits and reconnect, and emits "changed";
-  `tunnelsPanel` only renders cards on it and passes clicks. Backend behind
+  `tunnelsPanel` renders cards on it, passes clicks, and keeps each tunnel's
+  latency (from its own events, updated in place, no redraw). Backend behind
   `tunnelsPort` (`ipcTunnelsPort`; tests use `FakeTunnelsPort` from
   `fakeTunnelsPort.testing.ts`).
 - `sftp/` — Files panel (browser, transfer queue, bookmarks, edit in place).

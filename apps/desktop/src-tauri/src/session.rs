@@ -24,6 +24,7 @@ use crate::session_sink::{SessionSink, SessionStatus};
 use crate::ssh::close::CLOSE_GRACE;
 use crate::ssh::connector::{SshConnection, SshConnector};
 use crate::ssh::handler::SshHandler;
+use crate::ssh::latency::while_reporting_latency;
 use crate::ssh::params::SshTarget;
 use crate::ssh::prompts::ConnectPrompter;
 use crate::x11::{warning_line, X11Forward, X11Local, X11Request};
@@ -363,7 +364,10 @@ async fn serve_shell(
 ) -> Result<SessionStatus, AppError> {
     sink.on_status(SessionStatus::Connected, None);
     let stop_seen = controls.stop.clone();
-    let status = run_shell(handle, sink, controls, setup).await;
+    let pinged = Arc::clone(&sink);
+    let report = move |latency| pinged.on_latency(latency);
+    let shell = run_shell(handle, sink, controls, setup);
+    let status = while_reporting_latency(handle, params.target.keepalive, report, shell).await;
     let label = format!("shell {}:{}", params.target.host, params.target.port);
     let end = shell_end(&status, *stop_seen.borrow());
     crate::app_log::info(format!("{label}: {end}"));

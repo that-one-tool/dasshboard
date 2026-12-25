@@ -33,6 +33,12 @@ export interface TunnelStatusEvent {
   forwards: ForwardStatus[];
 }
 
+/** Payload of the `tunnel_latency` event, sent for listening tunnels. */
+export interface TunnelLatencyEvent {
+  tunnelId: string;
+  latencyMs: number;
+}
+
 /** One live tunnel as returned by `list_tunnels`. */
 export interface TunnelInfo {
   tunnelId: string;
@@ -82,4 +88,11 @@ export function onTunnelStatus(
   handler: (event: TunnelStatusEvent) => void,
 ): Promise<UnlistenFn> {
   return listen<TunnelStatusEvent>("tunnel_status", (e) => handler(e.payload));
+}
+
+/** Subscribes to `tunnel_latency` events. Returns an unlisten function. */
+export function onTunnelLatency(
+  handler: (event: TunnelLatencyEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<TunnelLatencyEvent>("tunnel_latency", (e) => handler(e.payload));
 }

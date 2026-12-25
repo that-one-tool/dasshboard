@@ -1,6 +1,7 @@
 //! Port-forward tunnels: start/stop a tunnel or one forward, list the live ones.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -14,6 +15,7 @@ use crate::state::AppState;
 use crate::tunnel::{ForwardStatus, TunnelInfo, TunnelParams, TunnelSink, TunnelStatus};
 
 const TUNNEL_STATUS_EVENT: &str = "tunnel_status";
+const TUNNEL_LATENCY_EVENT: &str = "tunnel_latency";
 
 /// Wire payload of the `tunnel_status` event, `camelCase`. `forwards` carries
 /// per-forward bind state on a `listening` status and is empty otherwise.
@@ -31,7 +33,25 @@ struct TunnelStatusPayload {
     forwards: Vec<ForwardStatus>,
 }
 
-/// Production [`TunnelSink`]: emits `tunnel_status` events. Carries only the
+/// Wire payload of the `tunnel_latency` event, `camelCase`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TunnelLatencyPayload {
+    tunnel_id: String,
+    latency_ms: u64,
+}
+
+impl TunnelLatencyPayload {
+    fn new(tunnel_id: String, latency: Duration) -> Self {
+        let latency_ms = u64::try_from(latency.as_millis()).unwrap_or(u64::MAX);
+        Self {
+            tunnel_id,
+            latency_ms,
+        }
+    }
+}
+
+/// Production [`TunnelSink`]: emits `tunnel_status` and `tunnel_latency` events. Carries only the
 /// tunnel id and non-secret payloads — never a credential.
 struct TauriTunnelSink {
     app: AppHandle,
@@ -67,6 +87,11 @@ impl TunnelSink for TauriTunnelSink {
         forwards: Vec<ForwardStatus>,
     ) {
         self.emit_status(status, message, None, forwards);
+    }
+
+    fn on_latency(&self, latency: Duration) {
+        let payload = TunnelLatencyPayload::new(self.tunnel_id.clone(), latency);
+        let _ = self.app.emit(TUNNEL_LATENCY_EVENT, payload);
     }
 
     fn on_error(&self, err: &AppError) {
@@ -207,6 +232,18 @@ pub fn list_tunnels(state: State<'_, AppState>) -> Result<Vec<TunnelInfo>, AppEr
 mod tests {
     use super::*;
     use crate::commands::test_support::*;
+
+    #[test]
+    fn tunnel_latency_payload_is_whole_milliseconds_rounded_down() {
+        let payload = |micros| {
+            let latency = Duration::from_micros(micros);
+            let id = "t1".to_string();
+            serde_json::to_value(TunnelLatencyPayload::new(id, latency)).unwrap()
+        };
+        let expected = serde_json::json!({ "tunnelId": "t1", "latencyMs": 0 });
+        assert_eq!(payload(900), expected);
+        assert_eq!(payload(23_900)["latencyMs"], 23);
+    }
 
     #[test]
     fn tunnel_status_payload_carries_the_error_code_only_when_set() {

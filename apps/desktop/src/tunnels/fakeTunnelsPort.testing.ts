@@ -1,7 +1,8 @@
 /** An in-memory `TunnelsPort` for tests: logs each backend call, hands out
- * tunnel ids t1, t2, …, pushes status events, and can hold or fail a call. */
+ * tunnel ids t1, t2, …, pushes status and latency
+ * events, and can hold or fail a call. */
 
-import type { AppError, TunnelInfo, TunnelStatusEvent } from "../ipc";
+import type { AppError, TunnelInfo, TunnelLatencyEvent, TunnelStatusEvent } from "../ipc";
 import type { TunnelsPort } from "./tunnelsPort";
 
 type ScriptedMethod =
@@ -10,7 +11,8 @@ type ScriptedMethod =
   | "stopTunnel"
   | "startTunnelForward"
   | "stopTunnelForward"
-  | "onTunnelStatus";
+  | "onTunnelStatus"
+  | "onTunnelLatency";
 
 export interface HeldCall {
   release(): void;
@@ -23,6 +25,7 @@ export class FakeTunnelsPort implements TunnelsPort {
    * `unbind t1 f2`. */
   readonly calls: string[] = [];
   private statusHandler: ((event: TunnelStatusEvent) => void) | null = null;
+  private latencyHandler: ((event: TunnelLatencyEvent) => void) | null = null;
   private readonly scripted = new Map<ScriptedMethod, Array<() => Promise<void>>>();
   private idCount = 0;
 
@@ -47,8 +50,17 @@ export class FakeTunnelsPort implements TunnelsPort {
     this.statusHandler?.(event);
   }
 
+  /** The backend sends a `tunnel_latency` event. */
+  emitLatency(event: TunnelLatencyEvent): void {
+    this.latencyHandler?.(event);
+  }
+
   get isSubscribed(): boolean {
     return this.statusHandler !== null;
+  }
+
+  get isLatencySubscribed(): boolean {
+    return this.latencyHandler !== null;
   }
 
   lastTunnelId(): string {
@@ -91,6 +103,14 @@ export class FakeTunnelsPort implements TunnelsPort {
     this.statusHandler = handler;
     return () => {
       this.statusHandler = null;
+    };
+  }
+
+  async onTunnelLatency(handler: (event: TunnelLatencyEvent) => void): Promise<() => void> {
+    await this.run("onTunnelLatency");
+    this.latencyHandler = handler;
+    return () => {
+      this.latencyHandler = null;
     };
   }
 

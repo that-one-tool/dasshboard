@@ -42,6 +42,7 @@
 /* Status chip, pinned to the right of the pane header: a tinted pill whose
  * fill, text and dot all come from the state's status tokens. */
 .pane-status {
+	font-variant-numeric: tabular-nums;
 	--chip-bg: var(--surface-2);
 	--chip-fg: var(--text-muted);
 	--chip-dot: var(--dot-idle);

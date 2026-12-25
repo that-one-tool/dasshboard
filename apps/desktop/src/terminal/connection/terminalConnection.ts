@@ -5,7 +5,7 @@
  * output streams. The pane renders `state()` on each `onChange`.
  */
 
-import type { ErrorCode, SessionStatus } from "../../ipc";
+import type { ErrorCode, SessionLatencyEvent, SessionStatus } from "../../ipc";
 import { InputQueue, type InputHealth } from "../inputQueue";
 import { OutputReader } from "../outputReader";
 import { errorCodeOf } from "../reconnect";
@@ -29,6 +29,8 @@ export interface ConnectionState {
   /** The status chip. */
   status: ConnectionStatus;
   inputHealth: InputHealth;
+  /** Latest round trip of the connected session, if measured. */
+  latencyMs: number | null;
   /** A new object each time the overlay is to be redrawn. */
   notice: Notice;
   /** A session is open (not only opening). */
@@ -76,10 +78,11 @@ export class TerminalConnection {
   private disposed = false;
   private status: ConnectionStatus = "idle";
   private inputHealth: InputHealth = "ok";
+  private latencyMs: number | null = null;
   private notice: Notice = { kind: "hidden" };
   private input = this.makeInputQueue();
   private output: OutputReader | null = null;
-  private unlisten: (() => void) | null = null;
+  private readonly unlisteners: Array<() => void> = [];
 
   constructor(
     private readonly port: SessionsPort,
@@ -92,23 +95,42 @@ export class TerminalConnection {
   }
 
   async listen(): Promise<void> {
-    const unlisten = await this.port.onSessionStatus((event) => {
-      if (this.session.isOwnerOf(event.sessionId)) this.applyStatus(event.status, event.message, event.code);
-    });
+    await this.keepSubscription(
+      this.port.onSessionStatus((event) => {
+        if (this.session.isOwnerOf(event.sessionId)) this.applyStatus(event.status, event.message, event.code);
+      }),
+    );
+    await this.keepSubscription(this.port.onSessionLatency((event) => this.applyLatency(event)));
+  }
+
+  /** One that lands after `dispose()` is ended at once. */
+  private async keepSubscription(subscribing: Promise<() => void>): Promise<void> {
+    const unlisten = await subscribing;
     if (this.disposed) unlisten();
-    else this.unlisten = unlisten;
+    else this.unlisteners.push(unlisten);
+  }
+
+  private applyLatency({ sessionId, latencyMs }: SessionLatencyEvent): void {
+    if (!this.session.isOwnerOf(sessionId) || this.status !== "connected") return;
+    this.latencyMs = latencyMs;
+    this.emit();
   }
 
   state(): ConnectionState {
     return {
       status: this.status,
       inputHealth: this.inputHealth,
+      latencyMs: this.shownLatency(),
       notice: this.notice,
       open: this.session.current !== null,
       live: this.session.current !== null || this.connecting,
       locked: this.session.isBusy() || this.connecting,
       connected: this.session.isConnected(),
     };
+  }
+
+  private shownLatency(): number | null {
+    return this.status === "connected" ? this.latencyMs : null;
   }
 
   currentSessionId(): string | null {
@@ -260,6 +282,7 @@ export class TerminalConnection {
 
   private applyStatus(status: SessionStatus, message?: string, code?: ErrorCode): void {
     this.status = status;
+    this.latencyMs = null;
     this.statusHandlers[status](status, message, code);
     this.emit();
   }
@@ -344,8 +367,7 @@ export class TerminalConnection {
   dispose(): void {
     this.markUserDrop();
     this.disposed = true;
-    this.unlisten?.();
-    this.unlisten = null;
+    for (const unlisten of this.unlisteners.splice(0)) unlisten();
     this.closeCurrentSession();
     this.stopOutput();
     this.status = "idle";

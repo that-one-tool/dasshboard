@@ -6,12 +6,14 @@
 import {
   connect,
   disconnect,
+  onSessionLatency,
   onSessionStatus,
   readOutput,
   resizePty,
   writeStdin,
   writeStdinBinary,
   type OutputChunk,
+  type SessionLatencyEvent,
   type SessionStatusEvent,
 } from "../../ipc";
 
@@ -24,6 +26,7 @@ export interface SessionsPort {
   writeStdinBinary(sessionId: string, data: string): Promise<void>;
   resizePty(sessionId: string, cols: number, rows: number): Promise<void>;
   onSessionStatus(handler: (event: SessionStatusEvent) => void): Promise<() => void>;
+  onSessionLatency(handler: (event: SessionLatencyEvent) => void): Promise<() => void>;
 }
 
 export const ipcSessionsPort: SessionsPort = {
@@ -35,4 +38,5 @@ export const ipcSessionsPort: SessionsPort = {
   writeStdinBinary,
   resizePty,
   onSessionStatus,
+  onSessionLatency,
 };

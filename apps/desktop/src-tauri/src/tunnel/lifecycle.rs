@@ -16,6 +16,7 @@ use crate::relay::Pace;
 use crate::remote_forward::RemoteRoutes;
 use crate::ssh::connector::{SshConnection, SshConnector};
 use crate::ssh::handler::SshHandler;
+use crate::ssh::latency::while_reporting_latency;
 
 /// How a tunnel connects, and the pace its forwarded connections' local
 /// clients must keep.
@@ -92,7 +93,9 @@ async fn bind_and_serve(
     }
     publisher.listening(active);
     let keepalive = params.target.keepalive;
-    Ok(serve_until_stopped(handle, controls, keepalive, active, publisher).await)
+    let report = |latency| publisher.sink.on_latency(latency);
+    let serve = serve_until_stopped(handle, controls, keepalive, active, publisher);
+    Ok(while_reporting_latency(handle, keepalive, report, serve).await)
 }
 
 /// Apply forward changes requested while the tunnel is still connecting to the

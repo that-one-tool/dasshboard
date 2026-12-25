@@ -1,18 +1,8 @@
 /**
  * @vitest-environment happy-dom
  *
- * DOM-lifecycle regression test for `TerminalPane`.
- *
- * Guards the Phase 2 Should-fix finding: the right-click-paste `contextmenu`
- * listener used to be attached inside `startSession()`, directly on the
- * persistent `.pane-terminal` node. Because that node survives reconnects
- * (only the xterm.js content inside it is torn down), every Retry/reconnect
- * added another listener without removing the previous one, so a single
- * right-click pasted the clipboard N times after N connects.
- *
- * This test drives two `startSession()` cycles (one reconnect) and asserts that
- * a single `contextmenu` event triggers exactly ONE clipboard read. Before the
- * fix it fired twice.
+ * DOM-lifecycle tests for `TerminalPane`: what the pane shows and wires across
+ * connects, pastes and disposal.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -60,6 +50,7 @@ vi.mock("../ipc", () => ({
     h.statusHandler = handler;
     return () => {};
   }),
+  onSessionLatency: vi.fn(async () => () => {}),
   startRecording: vi.fn(async () => {}),
   stopRecording: vi.fn(async () => {}),
   onRecordingFailed: vi.fn(async (handler: (e: RecordingFailedEvent) => void) => {
@@ -240,7 +231,7 @@ describe("TerminalPane native paste (Cmd+V / Edit → Paste)", () => {
     await (pane as unknown as { startSession(): Promise<void> }).startSession();
     await flush();
     h.statusHandler?.({ sessionId: h.sessionId, status: "connected" });
-    const terminal = (pane as unknown as { terminal: { paste(text: string): void } }).terminal;
+    const terminal = (pane as unknown as { view: { terminal: { paste(text: string): void } } }).view.terminal;
     const paste = vi.fn();
     terminal.paste = paste;
     return { root, paste };
@@ -350,7 +341,7 @@ describe("TerminalPane connection: overlay, chip and buttons", () => {
   const start = (pane: TerminalPane) =>
     (pane as unknown as { startSession(): Promise<void> }).startSession();
   const terminalOf = (pane: TerminalPane) =>
-    (pane as unknown as { terminal: { write(data: unknown): void } | null }).terminal;
+    (pane as unknown as { view: { terminal: { write(data: unknown): void } | null } }).view.terminal;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -593,9 +584,9 @@ describe("TerminalPane terminal settings (Phase 5)", () => {
   const terminalOf = (pane: TerminalPane) =>
     (
       pane as unknown as {
-        terminal: { options: { fontSize?: number; scrollback?: number } } | null;
+        view: { terminal: { options: { fontSize?: number; scrollback?: number } } | null };
       }
-    ).terminal;
+    ).view.terminal;
 
   beforeEach(() => {
     h.statusHandler = null;
@@ -654,8 +645,7 @@ describe("TerminalPane terminal settings (Phase 5)", () => {
 describe("TerminalPane PTY size on connect", () => {
   type Internals = {
     startSession(): Promise<void>;
-    terminal: { resize(cols: number, rows: number): void };
-    fitAddon: { fit(): void };
+    view: { terminal: { resize(cols: number, rows: number): void }; fitAddon: { fit(): void } };
   };
   const internals = (pane: TerminalPane) => pane as unknown as Internals;
 
@@ -675,7 +665,7 @@ describe("TerminalPane PTY size on connect", () => {
     await internals(pane).startSession();
     await flush();
     const inner = internals(pane);
-    inner.fitAddon.fit = () => inner.terminal.resize(132, 43);
+    inner.view.fitAddon.fit = () => inner.view.terminal.resize(132, 43);
     vi.mocked(resizePty).mockClear();
     return pane;
   }
@@ -762,8 +752,8 @@ describe("TerminalPane wide-character support", () => {
   const start = (pane: TerminalPane) =>
     (pane as unknown as { startSession(): Promise<void> }).startSession();
   const terminalOf = (pane: TerminalPane) =>
-    (pane as unknown as { terminal: { unicode: { activeVersion: string } } | null })
-      .terminal;
+    (pane as unknown as { view: { terminal: { unicode: { activeVersion: string } } | null } })
+      .view.terminal;
 
   beforeEach(() => {
     h.statusHandler = null;
@@ -859,8 +849,8 @@ describe("TerminalPane broadcast input", () => {
 
     // Drive the terminal's onData as a real keystroke would.
     const terminal = (
-      pane as unknown as { terminal: { input(data: string): void } | null }
-    ).terminal;
+      pane as unknown as { view: { terminal: { input(data: string): void } | null } }
+    ).view.terminal;
     terminal?.input("a");
     await flush();
 
@@ -879,8 +869,8 @@ describe("TerminalPane broadcast input", () => {
     vi.mocked(writeStdin).mockClear();
 
     const terminal = (
-      pane as unknown as { terminal: { input(data: string): void } | null }
-    ).terminal;
+      pane as unknown as { view: { terminal: { input(data: string): void } | null } }
+    ).view.terminal;
     terminal?.input("\x1b[?62;22c");
     await flush();
 
@@ -1607,11 +1597,11 @@ describe("TerminalPane terminal keys, links and copy-on-select", () => {
   });
 
   type Internals = {
-    terminal: import("@xterm/xterm").Terminal;
+    view: { terminal: import("@xterm/xterm").Terminal };
     startSession(): Promise<void>;
   };
 
-  async function connectedPane(): Promise<{ root: HTMLElement; pane: TerminalPane; terminal: Internals["terminal"] }> {
+  async function connectedPane(): Promise<{ root: HTMLElement; pane: TerminalPane; terminal: Internals["view"]["terminal"] }> {
     const root = q<HTMLElement>(document, "#pane-root");
     const pane = new TerminalPane(root, { catalog: await loadCatalog() });
     await pane.init();
@@ -1619,7 +1609,7 @@ describe("TerminalPane terminal keys, links and copy-on-select", () => {
     await (pane as unknown as Internals).startSession();
     await flush();
     h.statusHandler?.({ sessionId: h.sessionId, status: "connected" });
-    const terminal = (pane as unknown as Internals).terminal;
+    const terminal = (pane as unknown as Internals).view.terminal;
     await new Promise<void>((resolve) => terminal.write("hello world", resolve));
     return { root, pane, terminal };
   }

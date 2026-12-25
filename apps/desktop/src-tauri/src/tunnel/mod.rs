@@ -50,6 +50,8 @@ mod remote;
 mod serve;
 mod status;
 
+use std::time::Duration;
+
 use serde::Serialize;
 
 use crate::device::Forward;
@@ -127,6 +129,8 @@ pub trait TunnelSink: Send + Sync {
     fn on_error(&self, err: &AppError) {
         self.on_status(TunnelStatus::Error, Some(err.to_string()), Vec::new());
     }
+    /// The connection's latest round-trip time → `tunnel_latency` event.
+    fn on_latency(&self, _latency: Duration) {}
 }
 
 /// The connection-shaped parameters for a tunnel, constructed by the

@@ -1,6 +1,8 @@
 //! How a terminal session (SSH, serial or local shell) reports to the frontend:
 //! its lifecycle [`SessionStatus`] and the [`SessionSink`] it streams into.
 
+use std::time::Duration;
+
 use crate::error::AppError;
 
 /// Lifecycle status mirrored to the frontend `session_status` event
@@ -62,6 +64,8 @@ pub trait SessionSink: Send + Sync {
     fn on_error(&self, err: &AppError) {
         self.on_status(SessionStatus::Error, Some(err.to_string()));
     }
+    /// The connection's latest round-trip time → `session_latency` event.
+    fn on_latency(&self, _latency: Duration) {}
 }
 
 /// A sink that records what a session reports, for the session tests.

@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::ipc::Response;
@@ -26,6 +27,7 @@ use crate::state::AppState;
 use crate::x11::X11Local;
 
 const SESSION_STATUS_EVENT: &str = "session_status";
+const SESSION_LATENCY_EVENT: &str = "session_latency";
 
 /// Wire payload of the `session_status` event (SPEC.md §5), `camelCase`.
 #[derive(Debug, Clone, Serialize)]
@@ -40,12 +42,31 @@ struct SessionStatusPayload {
     code: Option<&'static str>,
 }
 
+/// Wire payload of the `session_latency` event, `camelCase`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionLatencyPayload {
+    session_id: String,
+    latency_ms: u64,
+}
+
+impl SessionLatencyPayload {
+    fn new(session_id: String, latency: Duration) -> Self {
+        let latency_ms = u64::try_from(latency.as_millis()).unwrap_or(u64::MAX);
+        Self {
+            session_id,
+            latency_ms,
+        }
+    }
+}
+
 /// How long a finished session's unread output waits for the frontend to read
 /// it (a pane closed meanwhile never will).
 const ENDED_OUTPUT_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Production [`SessionSink`]: keeps terminal bytes for the frontend to read
-/// (`read_output`), records them if asked, and emits `session_status` events.
+/// (`read_output`), records them if asked, and emits `session_status` and
+/// `session_latency` events.
 /// It carries only the session id and non-secret payloads — never a credential.
 struct TauriSessionSink {
     app: AppHandle,
@@ -120,6 +141,11 @@ impl SessionSink for TauriSessionSink {
             self.end();
         }
         self.emit_status(status, message, None);
+    }
+
+    fn on_latency(&self, latency: Duration) {
+        let payload = SessionLatencyPayload::new(self.session_id.clone(), latency);
+        let _ = self.app.emit(SESSION_LATENCY_EVENT, payload);
     }
 
     fn on_error(&self, err: &AppError) {
@@ -399,6 +425,18 @@ mod tests {
             stdin_bytes("\x1b[M \u{ff}!".into(), true),
             [0x1b, b'[', b'M', b' ', 0xff, b'!']
         );
+    }
+
+    #[test]
+    fn session_latency_payload_is_whole_milliseconds_rounded_down() {
+        let payload = |micros| {
+            let latency = Duration::from_micros(micros);
+            let id = "s1".to_string();
+            serde_json::to_value(SessionLatencyPayload::new(id, latency)).unwrap()
+        };
+        let expected = serde_json::json!({ "sessionId": "s1", "latencyMs": 0 });
+        assert_eq!(payload(900), expected);
+        assert_eq!(payload(23_900)["latencyMs"], 23);
     }
 
     #[test]

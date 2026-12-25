@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 	listen: (...args: unknown[]) => listenMock(...args),
 }));
 
-import { listTunnels, onTunnelStatus, startTunnel, startTunnelForward, stopTunnel, stopTunnelForward } from "./tunnels";
+import { listTunnels, onTunnelLatency, onTunnelStatus, startTunnel, startTunnelForward, stopTunnel, stopTunnelForward } from "./tunnels";
 
 beforeEach(() => {
 	invokeMock.mockReset();
@@ -64,6 +64,20 @@ describe("tunnel wrapper argument shapes", () => {
 		await onTunnelStatus(handler);
 		expect(listenMock).toHaveBeenCalledWith("tunnel_status", expect.any(Function));
 		const payload = { tunnelId: "t1", status: "listening", forwards: [] };
+		captured?.({ payload });
+		expect(handler).toHaveBeenCalledWith(payload);
+	});
+
+	it("onTunnelLatency subscribes to tunnel_latency and unwraps the payload", async () => {
+		let captured: ((e: { payload: unknown }) => void) | undefined;
+		listenMock.mockImplementation((_event: string, cb: (e: { payload: unknown }) => void) => {
+			captured = cb;
+			return Promise.resolve(vi.fn());
+		});
+		const handler = vi.fn();
+		await onTunnelLatency(handler);
+		expect(listenMock).toHaveBeenCalledWith("tunnel_latency", expect.any(Function));
+		const payload = { tunnelId: "t1", latencyMs: 23 };
 		captured?.({ payload });
 		expect(handler).toHaveBeenCalledWith(payload);
 	});

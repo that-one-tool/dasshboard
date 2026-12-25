@@ -7,10 +7,12 @@ vi.mock("../ipc", () => ({
   startTunnelForward: vi.fn(async () => {}),
   stopTunnelForward: vi.fn(async () => {}),
   onTunnelStatus: vi.fn(async () => () => {}),
+  onTunnelLatency: vi.fn(async () => () => {}),
 }));
 
 import {
   listTunnels,
+  onTunnelLatency,
   onTunnelStatus,
   startTunnel,
   startTunnelForward,
@@ -28,6 +30,8 @@ describe("ipcTunnelsPort", () => {
     await ipcTunnelsPort.stopTunnelForward("t1", "f2");
     const handler = vi.fn();
     await ipcTunnelsPort.onTunnelStatus(handler);
+    const latencyHandler = vi.fn();
+    await ipcTunnelsPort.onTunnelLatency(latencyHandler);
 
     expect(listTunnels).toHaveBeenCalled();
     expect(startTunnel).toHaveBeenCalledWith("dev-1", "t1", ["f1"]);
@@ -35,6 +39,7 @@ describe("ipcTunnelsPort", () => {
     expect(startTunnelForward).toHaveBeenCalledWith("t1", "f2");
     expect(stopTunnelForward).toHaveBeenCalledWith("t1", "f2");
     expect(onTunnelStatus).toHaveBeenCalledWith(handler);
+    expect(onTunnelLatency).toHaveBeenCalledWith(latencyHandler);
   });
 
   it("makes a fresh tunnel id each time", () => {

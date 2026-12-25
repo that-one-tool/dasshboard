@@ -28,6 +28,7 @@ import {
 	respondHostKey,
 	testConnection,
 	onSessionStatus,
+	onSessionLatency,
 	onHostKeyPrompt,
 	respondAuthPrompt,
 	markAuthPromptShown,
@@ -187,6 +188,25 @@ describe("session event subscriptions", () => {
 		expect(result).toBe(unlisten);
 
 		const payload = { sessionId: "s1", status: "connected" };
+		captured?.({ payload });
+		expect(handler).toHaveBeenCalledWith(payload);
+	});
+
+	it("onSessionLatency subscribes to session_latency and unwraps the payload", async () => {
+		const unlisten = vi.fn();
+		let captured: ((e: { payload: unknown }) => void) | undefined;
+		listenMock.mockImplementation((_event: string, cb: (e: { payload: unknown }) => void) => {
+			captured = cb;
+			return Promise.resolve(unlisten);
+		});
+
+		const handler = vi.fn();
+		const result = await onSessionLatency(handler);
+
+		expect(listenMock).toHaveBeenCalledWith("session_latency", expect.any(Function));
+		expect(result).toBe(unlisten);
+
+		const payload = { sessionId: "s1", latencyMs: 23 };
 		captured?.({ payload });
 		expect(handler).toHaveBeenCalledWith(payload);
 	});

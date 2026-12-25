@@ -28,9 +28,7 @@ vi.mock("./ipc", () => ({
     { id: "dev-1", name: "A", host: "h", port: 22, username: "u", auth: { method: "password" } },
     { id: "dev-2", name: "B", host: "h", port: 22, username: "u", auth: { method: "password" } },
   ]),
-  // Forwarding closure (not `connectMock` directly): the mock factory is
-  // hoisted above the `const`, so referencing it here would hit the TDZ; the
-  // closure defers access until the mock is actually called.
+  // A closure, not `connectMock`: this factory is hoisted above the `const`.
   // The pane-chosen session id is dropped: these tests key off the device.
   connect: (_sessionId: string, deviceId: string, cols: number, rows: number, ch: unknown) =>
     connectMock(deviceId, cols, rows, ch),
@@ -42,6 +40,7 @@ vi.mock("./ipc", () => ({
   onSessionStatus: vi.fn(
     async (_handler: (e: SessionStatusEvent) => void) => () => {},
   ),
+  onSessionLatency: vi.fn(async () => () => {}),
   onRecordingFailed: vi.fn(async () => () => {}),
 }));
 

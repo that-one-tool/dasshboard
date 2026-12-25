@@ -27,6 +27,13 @@ export interface SessionStatusEvent {
   code?: ErrorCode;
 }
 
+/** Payload of the `session_latency` event: a connected SSH shell's round trip,
+ * in whole milliseconds. */
+export interface SessionLatencyEvent {
+  sessionId: string;
+  latencyMs: number;
+}
+
 /** Payload of the `auth_prompt` event: one keyboard-interactive round. Every
  * text is the server's own. */
 export interface AuthPromptEvent {
@@ -187,6 +194,13 @@ export function onSessionStatus(
   handler: (event: SessionStatusEvent) => void,
 ): Promise<UnlistenFn> {
   return listen<SessionStatusEvent>("session_status", (e) => handler(e.payload));
+}
+
+/** Subscribes to `session_latency` events. Returns an unlisten function. */
+export function onSessionLatency(
+  handler: (event: SessionLatencyEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<SessionLatencyEvent>("session_latency", (e) => handler(e.payload));
 }
 
 /** Subscribes to `host_key_prompt` events. Returns an unlisten function. */

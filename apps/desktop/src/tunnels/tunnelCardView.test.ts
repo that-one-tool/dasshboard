@@ -7,7 +7,12 @@ import type { Forward, SshDevice } from "../ipc";
 import { t } from "../i18n";
 import { wifiIcon, wifiOffIcon } from "../ui/icons";
 import type { DeviceTunnelState } from "./tunnelForwards";
-import { renderTunnelCards, makeTunnelCardShell, type TunnelCardActions } from "./tunnelCardView";
+import {
+  renderTunnelCards,
+  showCardLatency,
+  makeTunnelCardShell,
+  type TunnelCardActions,
+} from "./tunnelCardView";
 
 function forward(id: string, kind: Forward["kind"] = "local"): Forward {
   return { id, name: `fwd-${id}`, kind, localAddr: "127.0.0.1", localPort: 5432, remoteHost: "db", remotePort: 6543 };
@@ -46,8 +51,11 @@ describe("tunnelCardView", () => {
     };
   });
 
-  const render = (state?: DeviceTunnelState): void =>
-    renderTunnelCards(body, [nas], () => state, actions as TunnelCardActions);
+  const render = (state?: DeviceTunnelState, latencyMs: number | null = null): void => {
+    const source = { findActiveState: () => state, findLatency: () => latencyMs };
+    renderTunnelCards(body, [nas], source, actions as TunnelCardActions);
+  };
+  const latency = (): HTMLElement => body.querySelector<HTMLElement>(".tunnel-card-latency")!;
   const click = (selector: string): void => body.querySelector<HTMLElement>(selector)!.click();
   const dot = (forwardId: string): string | undefined =>
     body.querySelector(`[data-forward-id="${forwardId}"] .tunnel-forward-dot`)?.className;
@@ -60,7 +68,8 @@ describe("tunnelCardView", () => {
   });
 
   it("says so when no device has forwards", () => {
-    renderTunnelCards(body, [], () => undefined, actions as TunnelCardActions);
+    const source = { findActiveState: () => undefined, findLatency: () => null };
+    renderTunnelCards(body, [], source, actions as TunnelCardActions);
     expect(body.querySelector(".tunnels-empty")?.textContent).toBe(t("tunnels.empty"));
   });
 
@@ -133,5 +142,37 @@ describe("tunnelCardView", () => {
     expect(body.querySelector<HTMLElement>('[data-forward-id="f2"] .tunnel-copy')?.title).toBe(
       t("tunnels.copy.serverTitle"),
     );
+  });
+
+  it("shows a latency right after the device name", () => {
+    render(running(["f1"]), 23);
+    expect(latency().textContent).toBe("23 ms");
+    expect(latency().hidden).toBe(false);
+    expect(latency().previousElementSibling?.textContent).toBe("NAS");
+  });
+
+  it("hides the latency while there is no value", () => {
+    render();
+    expect(latency().hidden).toBe(true);
+    expect(latency().textContent).toBe("");
+  });
+
+  it("changes or hides a card's latency without redrawing the card", () => {
+    render(running(["f1"]), 23);
+    const card = body.querySelector(".tunnel-card");
+
+    showCardLatency(body, "d1", 0);
+    expect(latency().textContent).toBe("<1 ms");
+
+    showCardLatency(body, "d1", null);
+    expect(latency().hidden).toBe(true);
+    expect(latency().textContent).toBe("");
+    expect(body.querySelector(".tunnel-card")).toBe(card);
+  });
+
+  it("ignores a latency for a device without a card", () => {
+    render(running(["f1"]), 23);
+    showCardLatency(body, "unknown", 99);
+    expect(latency().textContent).toBe("23 ms");
   });
 });

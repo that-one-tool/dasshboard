@@ -302,4 +302,125 @@ describe("TunnelsPanel", () => {
       expect(headerButton().getAttribute("aria-label")).toBe("Stop all");
     });
   });
+
+  describe("latency", () => {
+    const latencies = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(".tunnel-card-latency")];
+    const latency = (): HTMLElement => latencies()[0]!;
+    const report = (latencyMs: number, tunnelId = port.lastTunnelId()): void => port.emitLatency({ tunnelId, latencyMs });
+
+    async function launchListening(): Promise<void> {
+      await launch();
+      await click(headerButton());
+      listening(bound("f1"));
+    }
+
+    it("shows a listening tunnel's latency", async () => {
+      await launchListening();
+      report(23);
+      expect(latency().textContent).toBe("23 ms");
+      expect(latency().hidden).toBe(false);
+    });
+
+    it("replaces the value without redrawing the card, which keeps focus", async () => {
+      const onForwardsChange = vi.fn();
+      await launch({ onForwardsChange });
+      await click(headerButton());
+      listening(bound("f1"));
+      report(23);
+      const button = headerButton();
+      button.focus();
+      onForwardsChange.mockClear();
+
+      report(41);
+      expect(latency().textContent).toBe("41 ms");
+      expect(headerButton()).toBe(button);
+      expect(document.activeElement).toBe(button);
+      expect(onForwardsChange).not.toHaveBeenCalled();
+    });
+
+    it("keeps the value when another forward starts", async () => {
+      devicesPort.devices = [twoForwards()];
+      await launch();
+      await click(forwardButton("f1"));
+      listening(bound("f1"));
+      report(23);
+      const card = document.querySelector(".tunnel-card");
+
+      await click(forwardButton("f2"));
+      expect(document.querySelector(".tunnel-card")).not.toBe(card);
+      expect(latency().textContent).toBe("23 ms");
+    });
+
+    it("hides the value once the tunnel is stopped", async () => {
+      await launchListening();
+      report(23);
+      await click(headerButton());
+      expect(latency().hidden).toBe(true);
+    });
+
+    it("hides the value while a drop waits to reconnect, until the new tunnel reports", async () => {
+      vi.useFakeTimers();
+      devicesPort.devices = [{ ...sshDevice("dev-1", "NAS", [forward("f1", 5432)]), autoReconnect: true } as Device];
+      await launchListening();
+      report(23);
+
+      port.emit({ tunnelId: "t1", status: "disconnected", forwards: [] });
+      expect(latency().hidden).toBe(true);
+      report(30);
+      expect(latency().hidden).toBe(true);
+
+      await vi.runOnlyPendingTimersAsync();
+      listening(bound("f1"));
+      expect(port.lastTunnelId()).toBe("t2");
+      expect(latency().hidden).toBe(true);
+      report(12);
+      expect(latency().textContent).toBe("12 ms");
+      vi.useRealTimers();
+    });
+
+    it("ignores the latency of an unknown tunnel", async () => {
+      await launchListening();
+      report(23);
+      report(99, "other");
+      expect(latency().textContent).toBe("23 ms");
+    });
+
+    it("changes only the card of the tunnel that reported", async () => {
+      devicesPort.devices = [
+        sshDevice("dev-1", "NAS", [forward("f1", 5432)]),
+        sshDevice("dev-2", "Pi", [forward("f2", 6543)]),
+      ];
+      await launch();
+      await click(document.querySelectorAll<HTMLButtonElement>(".tunnel-card-header .btn")[1]!);
+      listening(bound("f2"));
+      report(23);
+      expect(latencies().map((el) => el.textContent)).toEqual(["", "23 ms"]);
+    });
+
+    it("reports a failed subscription and still works", async () => {
+      port.failNext("onTunnelLatency", { code: "Io", message: "listen" });
+      const onError = vi.fn();
+      await launch({ onError });
+      await click(headerButton());
+      listening(bound("f1"));
+      expect(onError).toHaveBeenCalledWith({ code: "Io", message: "listen" });
+      expect(tunnelStatus().classList.contains("is-listening")).toBe(true);
+    });
+
+    it("unsubscribes on dispose", async () => {
+      await launch();
+      expect(port.isLatencySubscribed).toBe(true);
+      panel.dispose();
+      expect(port.isLatencySubscribed).toBe(false);
+    });
+
+    it("drops a subscription that lands after dispose", async () => {
+      const held = port.hold("onTunnelLatency");
+      await launch();
+      panel.dispose();
+      held.release();
+      await flush();
+      expect(port.isLatencySubscribed).toBe(false);
+    });
+  });
 });

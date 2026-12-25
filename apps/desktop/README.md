@@ -65,9 +65,9 @@ the layout module by module.
 
 - **Frontend**: Vitest, with happy-dom for the DOM tests. Tests sit next to
   the code as `*.test.ts`.
-- **Backend**: unit tests inside each module. `src-tauri/tests/ssh_it.rs` and
-  `sftp_it.rs` run integration tests against an in-process `russh` server, so
-  you don't need Docker or an SSH daemon.
+- **Backend**: unit tests inside each module. `src-tauri/tests/ssh_it.rs`,
+  `sftp_it.rs` and `latency_it.rs` run integration tests against an in-process
+  `russh` server, so you don't need Docker or an SSH daemon.
 - The serial byte pump is tested against an in-memory pipe, so you don't need a
   COM port. Local-shell tests spawn a real `cmd.exe` or `/bin/sh`.
 - **Ratchets**: ESLint caps functions at complexity 3 and 20 lines; older

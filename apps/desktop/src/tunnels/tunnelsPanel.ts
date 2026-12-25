@@ -6,18 +6,26 @@
  * intentionally separate from the terminal grid — a tunnel has no terminal and
  * is long-lived — so `grid.ts` / `pane.ts` are untouched.
  *
- * The panel only renders: `tunnelSupervisor` runs the tunnels, the panel
- * redraws the cards (`tunnelCardView`) whenever it reports a change, and passes
- * the cards' clicks back to it.
+ * `tunnelSupervisor` runs the tunnels; the panel redraws the cards
+ * (`tunnelCardView`) whenever it reports a change, and passes the cards' clicks
+ * back to it. Latency is the panel's own: it keeps each device's last value and
+ * updates its card in place, as a redraw every few seconds would lose keyboard
+ * focus and clicks in progress.
  */
 
-import type { AppError } from "../ipc";
+import type { AppError, TunnelLatencyEvent } from "../ipc";
 import { t } from "../i18n";
 import { TunnelSupervisor } from "./tunnelSupervisor";
 import { ipcTunnelsPort, type TunnelsPort } from "./tunnelsPort";
 import type { TunnelRunState } from "./tunnelForwards";
 import type { DeviceCatalog } from "../devices/deviceCatalog";
-import { renderTunnelCards, makeTunnelCardShell, type TunnelCardActions } from "./tunnelCardView";
+import {
+  renderTunnelCards,
+  showCardLatency,
+  makeTunnelCardShell,
+  type TunnelCardActions,
+  type TunnelCardSource,
+} from "./tunnelCardView";
 
 export interface TunnelsPanelOptions {
   /** The window's device list; device edits reach the tunnels through it. */
@@ -44,10 +52,18 @@ export class TunnelsPanel {
     stopForward: (deviceId, forwardId) => this.supervisor.stopForward(deviceId, forwardId),
     copy: (text) => void this.copyEndpoint(text),
   };
+  private readonly cardSource: TunnelCardSource = {
+    findActiveState: (deviceId) => this.supervisor.activeState(deviceId),
+    findLatency: (deviceId) => this.findLatency(deviceId),
+  };
+  /** deviceId → the last latency reported for one of its tunnels. */
+  private readonly latencies = new Map<string, TunnelLatencyEvent>();
+  private unlistenLatency: (() => void) | null = null;
+  private disposed = false;
 
   constructor(
     private readonly options: TunnelsPanelOptions,
-    port: TunnelsPort = ipcTunnelsPort,
+    private readonly port: TunnelsPort = ipcTunnelsPort,
   ) {
     // The sidebar card container (mirrors how the device/profile managers bind
     // to their `.device-list` / `.profile-list` sections).
@@ -59,6 +75,7 @@ export class TunnelsPanel {
 
   async init(): Promise<void> {
     this.buildCard();
+    this.subscribeLatency();
     await this.supervisor.init();
   }
 
@@ -80,7 +97,43 @@ export class TunnelsPanel {
 
   /** Stop listening — used by tests; the app keeps the panel for its lifetime. */
   dispose(): void {
+    this.disposed = true;
+    this.unlistenLatency?.();
+    this.unlistenLatency = null;
     this.supervisor.dispose();
+  }
+
+  private subscribeLatency(): void {
+    this.port
+      .onTunnelLatency((event) => this.applyLatency(event))
+      .then((unlisten) => this.keepLatencySubscription(unlisten))
+      .catch((err: unknown) => this.options.onError?.(err as AppError));
+  }
+
+  /** A subscription that lands after `dispose` is dropped at once. */
+  private keepLatencySubscription(unlisten: () => void): void {
+    if (this.disposed) unlisten();
+    else this.unlistenLatency = unlisten;
+  }
+
+  private applyLatency(event: TunnelLatencyEvent): void {
+    const device = this.supervisor
+      .tunnelableDevices()
+      .find(({ id }) => this.supervisor.activeState(id)?.tunnelId === event.tunnelId);
+    if (!device) return;
+    this.latencies.set(device.id, event);
+    if (this.body) showCardLatency(this.body, device.id, this.findLatency(device.id));
+  }
+
+  /** The kept value, only while the tunnel it was measured on is listening. */
+  private findLatency(deviceId: string): number | null {
+    const kept = this.latencies.get(deviceId);
+    return kept && kept.tunnelId === this.findListeningTunnelId(deviceId) ? kept.latencyMs : null;
+  }
+
+  private findListeningTunnelId(deviceId: string): string | undefined {
+    const state = this.supervisor.activeState(deviceId);
+    return state?.status === "listening" ? state.tunnelId : undefined;
   }
 
   private async copyEndpoint(text: string): Promise<void> {
@@ -102,7 +155,7 @@ export class TunnelsPanel {
   private render(): void {
     this.options.onForwardsChange?.();
     if (!this.body) return;
-    renderTunnelCards(this.body, this.supervisor.tunnelableDevices(), (id) => this.supervisor.activeState(id), this.actions);
+    renderTunnelCards(this.body, this.supervisor.tunnelableDevices(), this.cardSource, this.actions);
   }
 }
 

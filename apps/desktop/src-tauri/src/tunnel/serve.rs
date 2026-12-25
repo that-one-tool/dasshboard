@@ -194,5 +194,6 @@ async fn send_probe(
         return std::future::pending().await;
     };
     probe.tick().await;
-    handle.send_keepalive(false).await.is_ok()
+    // russh expects an answer either way: not asking for one desyncs later replies.
+    handle.send_keepalive(true).await.is_ok()
 }
