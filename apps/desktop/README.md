@@ -64,10 +64,14 @@ the layout module by module.
 ## Testing
 
 - **Frontend**: Vitest, with happy-dom for the DOM tests. Tests sit next to
-  the code as `*.test.ts`.
-- **Backend**: unit tests inside each module. `src-tauri/tests/ssh_it.rs`,
-  `sftp_it.rs`, `latency_it.rs` and `endings_it.rs` run integration tests against
-  an in-process `russh` server, so you don't need Docker or an SSH daemon.
+  the code as `*.test.ts`; a large one is split by topic
+  (`pane.paste.test.ts`), with shared mocks and helpers beside it in
+  `*.mocks.testing.ts` and `*.testing.ts`.
+- **Backend**: unit tests sit at the bottom of their module, or in
+  `<module>/tests.rs` when the file would otherwise exceed 20,000 bytes.
+  `src-tauri/tests/ssh_it/`, `sftp_it/`, `latency_it.rs` and `endings_it.rs`
+  run integration tests against an in-process `russh` server, so you don't need
+  Docker or an SSH daemon.
   `abandoned_connect_it.rs` connects to a server that goes silent.
 - The serial byte pump is tested against an in-memory pipe, so you don't need a
   COM port. Local-shell tests spawn a real `cmd.exe` or `/bin/sh`.
@@ -84,8 +88,10 @@ the layout module by module.
   on both sides. A command that writes files, uses the keychain or starts a process is
   `async` and runs that work through `commands/blocking.rs`: a sync command runs on the
   main thread, which on Linux carries every IPC reply.
-- **UI text**: add the key to `i18n/en.ts` (the source of truth, which also types
-  the keys), then translate it in the other seven locale files.
+- **UI text**: add the key to the fitting part of `i18n/en/` (`app`; `sidebar` for
+  devices, validation, forwards, profiles, commands and tunnels; `files` for
+  SFTP), then translate it in the same part of the other seven locales. English
+  stays the source of truth, which types the keys.
 
 ## Data
 

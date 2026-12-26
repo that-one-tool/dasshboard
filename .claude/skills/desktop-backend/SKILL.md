@@ -9,6 +9,10 @@ Adding a command and tests: `apps/desktop/README.md` (Adding things,
 Testing). Module names differ per side (`commands/host_keys.rs` ↔
 `ipc/knownHosts.ts`).
 
+Integration tests: `tests/ssh_it/` and `tests/sftp_it/` hold one file per topic,
+their in-process servers and fixtures are in `support/`, and the two share no
+fixtures on purpose.
+
 ## Rules
 
 - A failure path never destroys the only copy of user content. Before code

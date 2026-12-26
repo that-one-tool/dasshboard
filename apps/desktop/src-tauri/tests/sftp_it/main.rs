@@ -1,6 +1,6 @@
 //! SFTP integration tests.
 //!
-//! Like `ssh_it.rs`, these run entirely in-process: a minimal `russh` **server**
+//! Like `ssh_it`, these run entirely in-process: a minimal `russh` **server**
 //! that accepts the `sftp` subsystem and serves it from an in-memory filesystem
 //! via `russh_sftp::server`. The real client stack — `SftpManager`, which reuses
 //! `ssh`'s connect + auth + host-key-TOFU path, then `russh_sftp`'s client

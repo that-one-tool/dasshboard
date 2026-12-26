@@ -17,7 +17,7 @@ pub(crate) const TEST_USER: &str = "tester";
 pub(crate) const TEST_PASSWORD: &str = "correct-horse";
 
 /// Throwaway ed25519 host key for the in-process test server (same fixture as
-/// `ssh_it.rs`). Guards nothing real; only gives the server an identity so the
+/// `ssh_it`). Guards nothing real; only gives the server an identity so the
 /// host-key path runs.
 const TEST_HOST_KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
 b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW

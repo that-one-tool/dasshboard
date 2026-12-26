@@ -6,6 +6,8 @@ description: Module map and conventions of the DaSSHboard desktop frontend (apps
 # Desktop frontend (`apps/desktop/src/`)
 
 Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
+Test fakes and helpers go in `*.testing.ts`; mocks loaded by `vi.mock` factories
+go in `*.mocks.testing.ts`, which therefore never imports the code under test.
 
 ## Wiring
 
@@ -100,5 +102,6 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
 
 ## UI text
 
-`i18n/` exports `t`/`tp`. Adding text: `apps/desktop/README.md` (Adding
-things).
+`i18n/` exports `t`/`tp`; `i18n/<locale>.ts` merges
+`i18n/<locale>/{app,sidebar,files}.ts`. Adding text:
+`apps/desktop/README.md` (Adding things).
