@@ -1,5 +1,5 @@
 /**
- * The single SSH terminal pane (SPEC §7, Phase 2). Device dropdown + Connect;
+ * The single SSH terminal pane. Device dropdown + Connect;
  * on connect it creates a real xterm.js terminal wired to the backend session:
  * keystrokes → `write_stdin`, the session's output (`read_output`, pulled by an
  * `OutputReader`) → `terminal.write`, and
@@ -52,7 +52,7 @@ export interface TerminalPaneOptions {
   /**
    * Fired when this pane's saved-state (its assigned device) changes — i.e. the
    * user picks a device or connects one. The grid uses it to recompute the
-   * profile dirty-state dot (Phase 4). Not fired for programmatic
+   * profile dirty-state dot. Not fired for programmatic
    * `assignDevice()` during a profile load (the grid suppresses churn there).
    */
   onChange?: () => void;
@@ -62,7 +62,7 @@ export interface TerminalPaneOptions {
   /**
    * Supplies the current terminal appearance settings (font, theme). Read when a
    * terminal is created so panes opened after a settings change use the new
-   * values; live changes go through `applyTerminalSettings` (Phase 5).
+   * values; live changes go through `applyTerminalSettings`.
    */
   getTerminalSettings?: () => TerminalSettings;
   /**
@@ -96,7 +96,7 @@ export class TerminalPane {
   private shownStatus: ConnectionStatus = "idle";
   /** The pane's own keys inside the terminal, each with what it does. */
   private readonly terminalKeys: TerminalKey[] = [
-    // Ctrl+Shift+V paste (SPEC §7).
+    // Ctrl+Shift+V paste.
     [isPasteShortcut, () => this.clipboard.pasteFromShortcut()],
     [isFindShortcut, () => this.searchBar.open()],
   ];
@@ -344,7 +344,7 @@ export class TerminalPane {
   }
 
   /**
-   * Re-render this pane's chrome in the current locale (Phase: i18n). Called on
+   * Re-render this pane's chrome in the current locale. Called on
    * a language change for every live pane: relabels the static buttons, rebuilds
    * the device dropdown (incl. the "no devices" placeholder), and re-renders
    * whatever overlay is currently displayed. The terminal itself is untouched.
@@ -367,7 +367,7 @@ export class TerminalPane {
   /**
    * True when a backend session exists — or is being opened — for this pane.
    * Used by the grid-shrink flow to decide whether dropping this pane needs a
-   * confirmation (SPEC §7).
+   * confirmation.
    */
   hasLiveSession(): boolean {
     return this.connection.state().live;
@@ -444,7 +444,7 @@ export class TerminalPane {
   }
 
   /**
-   * Apply terminal appearance settings to this pane's live terminal (Phase 5).
+   * Apply terminal appearance settings to this pane's live terminal.
    * A no-op if no terminal exists yet (a terminal created later reads the
    * current settings via `getTerminalSettings`). Re-fits and pushes the new size
    * to the PTY since a font change alters the cols/rows that fit.
@@ -474,7 +474,7 @@ export class TerminalPane {
   /**
    * Full teardown: closes any live backend session (no reconnect after it) and
    * removes the terminal. Called on app shutdown/hot reload and when the grid
-   * drops this pane on a shrink (SPEC §7). Safe to call twice.
+   * drops this pane on a shrink. Safe to call twice.
    */
   dispose(): void {
     this.unsubscribeDevices();

@@ -1,5 +1,5 @@
 /**
- * The tab strip and the stack of per-tab workspaces (Tabs milestone, Phase 1).
+ * The tab strip and the stack of per-tab workspaces.
  *
  * A "tab" is one full workspace: an independent {@link Grid} (its shape,
  * splitter sizes, pane assignments and live SSH sessions). All tabs stay
@@ -530,7 +530,7 @@ export class TabManager {
   }
 
   /* -------------------------------------------------------------------------
-   * Persistence (Tabs, Phase 3)
+   * Persistence
    * ---------------------------------------------------------------------- */
 
   /** Snapshots every tab into the persisted `WorkspaceState` shape. */

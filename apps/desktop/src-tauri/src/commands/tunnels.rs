@@ -142,8 +142,8 @@ fn selected_forwards(forwards: &[Forward], ids: &[String]) -> Result<Vec<Forward
 }
 
 /// Start a tunnel for a device: open one SSH connection and bind a local
-/// listener for each of the device's forwards listed in `forward_ids` (SPEC
-/// tunnels §3). Returns the new `tunnelId`; the tunnel is driven on a
+/// listener for each of the device's forwards listed in `forward_ids`.
+/// Returns the new `tunnelId`; the tunnel is driven on a
 /// background task reporting over `tunnel_status`.
 #[tauri::command]
 pub async fn start_tunnel(
@@ -177,7 +177,7 @@ fn tunnel_sink(app: &AppHandle, tunnel_id: &str) -> Arc<dyn TunnelSink> {
     })
 }
 
-/// Stop a tunnel by id (SPEC tunnels §3), releasing its bound local listeners.
+/// Stop a tunnel by id, releasing its bound local listeners.
 /// Idempotent: an unknown/already-stopped tunnel is a no-op.
 #[tauri::command]
 pub async fn stop_tunnel(state: State<'_, AppState>, tunnel_id: String) -> Result<(), AppError> {
@@ -221,7 +221,7 @@ pub async fn stop_tunnel_forward(
     Ok(())
 }
 
-/// List the live tunnels (SPEC tunnels §3) so a freshly-mounted UI can show
+/// List the live tunnels so a freshly-mounted UI can show
 /// what is already running; live per-forward detail arrives via `tunnel_status`.
 #[tauri::command]
 pub fn list_tunnels(state: State<'_, AppState>) -> Result<Vec<TunnelInfo>, AppError> {

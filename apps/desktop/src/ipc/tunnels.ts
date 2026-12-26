@@ -3,7 +3,7 @@ import type { ErrorCode } from "./errors";
 import { invokeChecked } from "./invoke";
 
 /* ============================================================================
- * Tunnel types & commands (local port-forwarding — SPEC tunnels §3)
+ * Tunnel types & commands (local port-forwarding)
  * ============================================================================ */
 
 export type TunnelStatus =
@@ -78,7 +78,7 @@ export async function stopTunnelForward(tunnelId: string, forwardId: string): Pr
   await invokeChecked<void>("stop_tunnel_forward", { tunnelId, forwardId });
 }
 
-/** Lists the currently-live tunnels (SPEC tunnels §3). */
+/** Lists the currently-live tunnels. */
 export async function listTunnels(): Promise<TunnelInfo[]> {
   return invokeChecked<TunnelInfo[]>("list_tunnels");
 }

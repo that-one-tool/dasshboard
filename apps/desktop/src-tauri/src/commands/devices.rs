@@ -14,16 +14,16 @@ pub(super) fn list_devices_impl(state: &AppState) -> Vec<Device> {
     state.device_store.list()
 }
 
-/// Writes/clears the keyring entry for a save (B2 fix: this runs *before*
+/// Writes/clears the keyring entry for a save (this runs *before*
 /// the device is persisted, so a keyring failure never leaves `devices.json`
 /// claiming an auth method with no matching credential — see
 /// `save_device_impl`).
 ///
 /// `secret: Some` writes it verbatim. `secret: None` usually means "leave the
-/// existing keyring entry untouched" (the common edit case behind SPEC §7's
+/// existing keyring entry untouched" (the common edit case behind the
 /// "unchanged" placeholder); but if the auth method just changed, any stored
 /// secret belongs to the *old* method — a password is not a key passphrase
-/// and vice versa — so it's deleted instead, per SPEC §4's rule that a `key`
+/// and vice versa — so it's deleted instead, per the rule that a `key`
 /// device with no passphrase has NO secret stored.
 fn write_secret_for_save(
     state: &AppState,
@@ -54,7 +54,7 @@ pub(super) fn save_device_impl(
     }
     device.validate()?;
 
-    // A serial or local-shell device has NO secret (SPEC §4): never store one,
+    // A serial or local-shell device has NO secret: never store one,
     // even if the frontend erroneously supplied it. Dropping it here also means
     // the ssh→serial/local edit path below sees the method change and clears any
     // stale password/passphrase left over from when the device was SSH.
@@ -78,7 +78,7 @@ pub(super) fn save_device_impl(
         .map(|d| d.secret_method());
     let incoming_method = device.secret_method();
 
-    // B2: write the secret first. If the keyring write fails, we return here
+    // Write the secret first. If the keyring write fails, we return here
     // and `device_store.upsert` never runs, so a device can never end up on
     // disk claiming an auth method with no matching keyring entry.
     write_secret_for_save(
@@ -100,16 +100,16 @@ fn delete_device_impl(state: &AppState, device_id: &str) -> Result<(), AppError>
     // The device is now gone from devices.json (irreversible), so run BOTH
     // cleanups unconditionally — a failure in one must not skip the other and
     // strand a dangling reference. A missing keyring entry (e.g. a password-less
-    // key device, or one never saved with a secret) is not an error (SPEC.md §5).
+    // key device, or one never saved with a secret) is not an error.
     let secret_res = state.secret_store.delete(device_id);
-    // Referential cleanup (PLAN.md Phase 4 task 4): null this device out of any
+    // Referential cleanup: null this device out of any
     // profile pane that referenced it, so a saved layout never points at a device
     // that no longer exists. Only rewrites profiles.json if a pane referenced it.
     let profile_res = state.profile_store.clear_device(device_id);
     // Also null this device out of any OTHER device's `proxyJump` (ProxyJump),
     // so no saved device is left jumping through a host that no longer exists.
     let device_ref_res = state.device_store.clear_proxy_jump(device_id);
-    // B4: `secret_res?` below returns first on a double failure, which would
+    // `secret_res?` below returns first on a double failure, which would
     // otherwise silently discard the other errors. Log any that won't be
     // returned so a multi-failure cleanup isn't invisible.
     if secret_res.is_err() || profile_res.is_err() || device_ref_res.is_err() {
@@ -124,7 +124,7 @@ fn delete_device_impl(state: &AppState, device_id: &str) -> Result<(), AppError>
 }
 
 /// Never includes secret material — `Device` has no secret field to begin
-/// with (SPEC.md §4/§8).
+/// with.
 #[tauri::command]
 pub fn list_devices(state: State<'_, AppState>) -> Result<Vec<Device>, AppError> {
     Ok(list_devices_impl(&state))
@@ -134,7 +134,7 @@ pub fn list_devices(state: State<'_, AppState>) -> Result<Vec<Device>, AppError>
 /// present ⇒ written to the keyring under the (possibly new) device id;
 /// absent ⇒ any existing secret is left untouched, *except* when the device's
 /// auth method changed in this save, in which case the now-stale secret is
-/// deleted so no orphaned password/passphrase remains (SPEC.md §4/§5).
+/// deleted so no orphaned password/passphrase remains.
 #[tauri::command]
 pub async fn save_device(
     app: AppHandle,
@@ -148,7 +148,7 @@ pub async fn save_device(
 }
 
 /// Deletes the device, its keyring entry (if any), and nulls it out of any
-/// profile pane that referenced it (SPEC.md §5, PLAN.md Phase 4 task 4).
+/// profile pane that referenced it.
 #[tauri::command]
 pub async fn delete_device(app: AppHandle, device_id: String) -> Result<(), AppError> {
     run_with_state(app, move |state: &AppState| {
@@ -241,7 +241,7 @@ mod tests {
 
         // Edit it into a key device with a passphrase-less (unencrypted) key,
         // leaving the secret field empty ⇒ `secret: None`. The old password
-        // must not survive as a phantom key passphrase (SPEC §4: a key device
+        // must not survive as a phantom key passphrase (a key device
         // with no passphrase has NO secret stored).
         let mut switched = saved.clone();
         set_ssh_auth(
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn save_serial_device_never_stores_a_secret() {
-        // A serial device has no secret (SPEC §4). Even if a secret is supplied
+        // A serial device has no secret. Even if a secret is supplied
         // (e.g. a frontend bug), nothing must land in the keyring for its id.
         let dir = tempdir().unwrap();
         let state = test_state(dir.path());
@@ -325,7 +325,7 @@ mod tests {
         );
     }
 
-    // -- B2: secret-write failure must not leave an orphaned device -------
+    // -- secret-write failure must not leave an orphaned device -------
 
     #[test]
     fn save_device_does_not_persist_device_when_secret_write_fails() {
@@ -390,11 +390,11 @@ mod tests {
         assert!(matches!(err, AppError::NotFound(_)));
     }
 
-    // -- B4: a double cleanup failure must still return the keyring error --
+    // -- a double cleanup failure must still return the keyring error --
 
     #[test]
     fn delete_device_returns_keyring_error_when_secret_delete_fails() {
-        // Regression coverage for B4: even when both cleanups are attempted,
+        // Regression coverage: even when both cleanups are attempted,
         // the caller must still see the (first) keyring error rather than it
         // being swallowed. The profile-cleanup error being dropped in that
         // case is a deliberate, logged trade-off (see the log line in

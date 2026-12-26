@@ -51,8 +51,7 @@ pub async fn install_update(
     updater::install(&app, &pending, &version).await
 }
 
-/// Walking-skeleton IPC command (Phase 0): proves the frontend <-> backend
-/// round trip works end to end. Returns the app's semantic version.
+/// Returns the app's semantic version.
 #[tauri::command]
 pub fn ping() -> String {
     crate::app_version()

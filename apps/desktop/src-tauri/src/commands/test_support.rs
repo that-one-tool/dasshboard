@@ -36,7 +36,7 @@ pub(super) fn test_state(dir: &std::path::Path) -> AppState {
 }
 
 /// Same as `test_state`, but with an injectable `secret_store` — used by
-/// the B2 tests, which need a `SecretStore` that can be told to fail.
+/// the tests which need a `SecretStore` that can be told to fail.
 pub(super) fn test_state_with_secret_store(
     dir: &std::path::Path,
     secret_store: Arc<dyn crate::secret::SecretStore>,

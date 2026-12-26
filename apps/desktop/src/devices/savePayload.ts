@@ -1,7 +1,7 @@
 /**
  * Logic for deciding whether to include a secret in the save payload.
  *
- * SPEC.md section 5 (backend handoff) specifies:
+ * The backend expects:
  * - secret omitted/undefined: leave existing keyring secret untouched
  * - secret "": overwrite keyring with an empty secret
  * - secret "value": set to the value
@@ -18,7 +18,7 @@ import type { AuthMethod, DeviceKind } from "../ipc";
  *
  * The behavior is the same for both new devices and editing existing devices:
  * - Serial or local-shell device: always `undefined` — these kinds have no
- *   secret (SPEC §4), so nothing is ever written to the keyring for them,
+ *   secret, so nothing is ever written to the keyring for them,
  *   regardless of the field.
  * - SSH device using **agent** auth: always `undefined` — the agent holds the
  *   key, so no secret is stored. This matters because switching the auth-method

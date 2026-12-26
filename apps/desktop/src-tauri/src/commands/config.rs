@@ -47,14 +47,14 @@ fn reload_config_impl(state: &AppState) {
     state.command_store.reload();
 }
 
-/// Current app settings — terminal appearance + last-used grid (SPEC.md §5).
+/// Current app settings — terminal appearance + last-used grid.
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, AppError> {
     Ok(get_settings_impl(&state))
 }
 
 /// Persists app settings (sanitized: font size clamped, empty family defaulted)
-/// and returns the stored value (SPEC.md §5). Shows or hides the tray icon to
+/// and returns the stored value. Shows or hides the tray icon to
 /// match the close-to-tray setting.
 #[tauri::command]
 pub async fn save_settings(app: AppHandle, mut settings: Settings) -> Result<Settings, AppError> {
@@ -95,7 +95,7 @@ async fn set_tray_on_main_thread(app: &AppHandle, enabled: bool) -> Result<bool,
         .map_err(|e| AppError::Io(format!("tray update failed: {e}")))
 }
 
-/// The saved open-tabs workspace (Tabs milestone, Phase 3). Empty `tabs` means
+/// The saved open-tabs workspace. Empty `tabs` means
 /// nothing has been persisted yet — the frontend then falls back to the
 /// default/last profile (the `lastProfileId` migration).
 #[tauri::command]
@@ -103,7 +103,7 @@ pub fn get_workspace_state(state: State<'_, AppState>) -> Result<WorkspaceState,
     Ok(get_workspace_state_impl(&state))
 }
 
-/// Persists the open-tabs workspace (validated, atomic). Per-instance UI state:
+/// Persists the open-tabs workspace (validated, atomic).
 /// `workspace_state.json` is deliberately excluded from the config watcher, so
 /// this write never triggers a multi-instance reload.
 #[tauri::command]

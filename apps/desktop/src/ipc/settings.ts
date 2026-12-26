@@ -1,12 +1,12 @@
 import { invokeChecked, invokeMutation } from "./invoke";
 
 /* ============================================================================
- * Settings types & commands (SPEC §4–5, Phase 5)
+ * Settings types & commands
  * ============================================================================ */
 
 export type TerminalTheme = "dark" | "light";
 
-/** Terminal appearance, applied live to every terminal (SPEC §7). */
+/** Terminal appearance, applied live to every terminal. */
 export interface TerminalSettings {
   fontSize: number;
   fontFamily: string;
@@ -35,7 +35,7 @@ export interface SftpSettings {
   editorCommand: string;
 }
 
-/** The whole `settings.json` payload (SPEC §4). */
+/** The whole `settings.json` payload. */
 export interface Settings {
   version: number;
   terminal: TerminalSettings;
@@ -69,7 +69,7 @@ export interface UpdateSettings {
   checkOnLaunch: boolean;
 }
 
-/** Current app settings (SPEC §5). */
+/** Current app settings. */
 export async function getSettings(): Promise<Settings> {
   return invokeChecked<Settings>("get_settings");
 }

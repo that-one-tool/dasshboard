@@ -1,9 +1,9 @@
 /**
  * Typed wrappers around Tauri `invoke` calls, one module per domain.
  *
- * SPEC.md section 10 requires every IPC payload to be defined once in `ipc/`,
- * mirroring the Rust `serde` structs (camelCase on the wire). Callers import
- * this barrel; the `invoke` helpers stay internal to `ipc/`.
+ * Every IPC payload is defined once in `ipc/`, mirroring the Rust `serde`
+ * structs (camelCase on the wire). Callers import this barrel; the `invoke`
+ * helpers stay internal to `ipc/`.
  */
 
 export * from "./errors";

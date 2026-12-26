@@ -1,8 +1,8 @@
-//! SSH integration tests (SPEC.md §9), Phase 2.
+//! SSH integration tests.
 //!
 //! These run entirely in-process against a minimal `russh` **server** — no
 //! Docker, no external SSH daemon, no network beyond `127.0.0.1` — so
-//! `cargo test` passes on any machine (SPEC §9's in-process fallback). Each
+//! `cargo test` passes on any machine. Each
 //! test spins up its own throwaway server on an ephemeral port and drives the
 //! real client stack (`spawn_shell` / `test_connection`), exercising:
 //!
@@ -1133,9 +1133,9 @@ async fn unreachable_host_is_ssh_connect() {
     );
 }
 
-/// B3 regression: a host that completes the TCP handshake but then never
+/// Regression: a host that completes the TCP handshake but then never
 /// speaks SSH (no version banner, ever) must not hang `test_connection`
-/// forever. Before the B3 fix, only `TcpStream::connect` was ever
+/// forever. Before the fix, only `TcpStream::connect` was ever
 /// timeout-bound — `client::connect_stream` (the SSH version exchange + KEX)
 /// had no deadline, so this scenario hung indefinitely. Uses short
 /// connect/prompt/handshake timeouts so the overall `establish` deadline
@@ -2139,12 +2139,12 @@ async fn host_key_prompt_timeout_rejects() {
     assert!(reloaded.get("127.0.0.1", port).is_none());
 }
 
-/// Finding 2 (error-taxonomy): the live-session host-key tests above can only
+/// The live-session host-key tests above can only
 /// assert the coarse `SessionStatus::Error`, since a live session surfaces a
 /// free-text `session_status` message rather than a structured `AppError`. This
 /// drives the SAME host-key rejection path through `test_connection`, which
-/// returns the `AppError` directly, and asserts the SPEC §5/§6 variant
-/// (`HostKeyRejected`) specifically — so a wrong-variant regression in
+/// returns the `AppError` directly, and asserts the
+/// `HostKeyRejected` variant specifically — so a wrong-variant regression in
 /// `map_connect_err` (e.g. `UnknownKey ⇒ SshConnect`) fails this test.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_connection_host_key_reject_is_host_key_rejected() {
@@ -2177,7 +2177,7 @@ async fn test_connection_host_key_reject_is_host_key_rejected() {
     assert!(reloaded.get("127.0.0.1", port).is_none());
 }
 
-/// App-close (SPEC §7): `disconnect_all` must gracefully close every live
+/// App-close: `disconnect_all` must gracefully close every live
 /// session and settle `session_count()` back to 0. Brings up 3 concurrent live
 /// sessions, calls `disconnect_all`, and asserts nothing is left tracked.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -2244,7 +2244,7 @@ async fn channels_the_client_never_asked_for_are_rejected() {
     await_session_count(&registry, 0).await;
 }
 
-/// B3: a disconnect must not wait behind writes the server stopped taking. It
+/// A disconnect must not wait behind writes the server stopped taking. It
 /// used to queue after them, so with the queue full it never got in and app
 /// quit hung.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2337,7 +2337,7 @@ async fn a_disconnect_closes_the_target_and_jump_host_cleanly() {
     assert_eq!(error, None, "the target saw the connection drop");
 }
 
-/// Finding 4 (regression): disconnect while a host-key prompt is still pending —
+/// Regression: disconnect while a host-key prompt is still pending —
 /// the most deadlock-prone path. With a long (60 s) prompt timeout so a hang
 /// would be unmistakable, we spawn a session, wait for the prompt, then
 /// `disconnect()` WITHOUT ever responding. The biased `select!` in `run_session`
@@ -2429,7 +2429,7 @@ async fn disconnect_while_host_key_prompt_pending_cleans_up() {
 }
 
 /* ------------------------------------------------------------------------- *
- * Phase 3 — concurrency: N simultaneous sessions + connect/disconnect churn
+ * Concurrency: N simultaneous sessions + connect/disconnect churn
  * ------------------------------------------------------------------------- */
 
 /// Poll the registry's `session_count` down to `expected`, giving the
@@ -2467,7 +2467,7 @@ async fn read_until_marker(rx: &mut mpsc::UnboundedReceiver<Vec<u8>>, marker: &[
     seen
 }
 
-/// Task 5 (Rust half): four simultaneous live sessions, each with its own sink,
+/// Four simultaneous live sessions, each with its own sink,
 /// driven independently. Proves per-session channel routing — every pane's PTY
 /// echoes back *its own* bytes and never another pane's — with all four open at
 /// once, that `session_count()` reports 4 while live, and that it returns to 0
@@ -2557,7 +2557,7 @@ async fn four_concurrent_sessions_route_io_independently() {
     );
 }
 
-/// Task 3 (DoD focus): rapid connect/disconnect churn must not leak tasks or
+/// Rapid connect/disconnect churn must not leak tasks or
 /// map entries. Sessions are spawned and torn down at every handshake stage —
 /// disconnected immediately (mid-handshake, before the task even runs
 /// `establish`), and in a different order than they were spawned — many times

@@ -11,7 +11,7 @@ pub(super) use crate::ssh::params::SshTarget;
 use crate::ssh::params::{AuthCredentials, JumpHop, KeepaliveConfig};
 use crate::state::AppState;
 
-/// Look up a device by id (SPEC §5 `NotFound` on miss).
+/// Look up a device by id (`NotFound` on miss).
 pub(super) fn find_device(state: &AppState, device_id: &str) -> Result<Device, AppError> {
     state
         .device_store
@@ -81,7 +81,7 @@ fn key_file_path(key_path: &str) -> String {
     crate::ssh_config::expand_tilde(key_path.trim(), crate::ssh_config::home_dir().as_deref())
 }
 
-/// Pure part of credential-building (SPEC §6): combine a device's auth method
+/// Pure part of credential-building: combine a device's auth method
 /// with the secret already fetched from the keyring. No I/O — kept separate so
 /// it is trivially unit-testable and so the blocking keyring read can happen
 /// off the async runtime (see [`resolve_credentials`]). The secret never
@@ -99,7 +99,7 @@ fn credentials_from(auth: &Auth, stored: Option<String>) -> Result<AuthCredentia
             Ok(AuthCredentials::Password(password))
         }
         Auth::Key { key_path } => {
-            // A missing keyring secret means an unencrypted key (SPEC §4), which
+            // A missing keyring secret means an unencrypted key, which
             // is valid — not an error.
             Ok(AuthCredentials::Key {
                 path: key_file_path(key_path),
@@ -117,8 +117,8 @@ fn credentials_from(auth: &Auth, stored: Option<String>) -> Result<AuthCredentia
     }
 }
 
-/// Fetch the device's keyring secret and build its [`AuthCredentials`] (SPEC
-/// §6). The keyring read is a blocking OS call (Windows Credential Manager), so
+/// Fetch the device's keyring secret and build its [`AuthCredentials`].
+/// The keyring read is a blocking OS call (Windows Credential Manager), so
 /// it runs on `tokio::task::spawn_blocking` rather than directly on the async
 /// runtime — a slow/contended keyring must never stall other sessions' PTY I/O
 /// or keepalives. No lock is held across the `.await` (the `Arc<dyn
@@ -283,7 +283,7 @@ mod tests {
             "a password device with no stored secret must fail with SshAuth"
         );
         // The error text must not leak anything secret-shaped (there is none here,
-        // but assert it points the user at the editor, per SPEC §6).
+        // but assert it points the user at the editor).
         if let AppError::SshAuth(msg) = err {
             assert!(msg.to_lowercase().contains("device editor"));
         }
@@ -324,7 +324,7 @@ mod tests {
                 key_path: "C:/keys/id_ed25519".to_string(),
             },
         );
-        // No secret ⇒ unencrypted key (SPEC §4), NOT an error.
+        // No secret ⇒ unencrypted key, NOT an error.
         let saved = save_device_impl(&state, device, None).unwrap();
 
         match &resolve_credentials(&state, &saved).await.unwrap() {

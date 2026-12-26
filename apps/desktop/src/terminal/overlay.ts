@@ -1,5 +1,5 @@
 /**
- * Pure presentation logic for the single terminal pane (SPEC §7): mapping a
+ * Pure presentation logic for the single terminal pane: mapping a
  * session status to the status-overlay it should show, and building the
  * host-key trust dialog's copy. Kept free of the DOM so it is unit-testable;
  * the thin glue in `pane.ts` / `hostKeyDialog.ts` renders the results.
@@ -18,14 +18,14 @@ export interface OverlayState {
   /** Extra detail line (e.g. the backend error message); may be empty. */
   detail: string;
   showSpinner: boolean;
-  /** Whether a Retry button is offered (SPEC §7: error/disconnected). */
+  /** Whether a Retry button is offered (error/disconnected). */
   showRetry: boolean;
 }
 
 /**
  * The overlay to show for a given session status. `connected` hides the
  * overlay entirely; `connecting` shows a spinner; `disconnected`/`error` show a
- * message plus a Retry affordance over the frozen terminal (SPEC §7).
+ * message plus a Retry affordance over the frozen terminal.
  */
 export function overlayForStatus(
   status: SessionStatus,
@@ -90,7 +90,7 @@ export interface HostKeyDialogText {
 /**
  * Copy for the host-key trust dialog. A first-contact (TOFU) key gets a neutral
  * "unknown key" prompt; a *changed* key gets a prominent warning that the
- * previously-trusted key no longer matches — a possible MITM (SPEC §6/§8) —
+ * previously-trusted key no longer matches — a possible MITM —
  * and so does a key that can't be checked because the trusted hosts were
  * reset after a damaged file.
  */

@@ -1,4 +1,4 @@
-//! `SecretStore` (SPEC.md §4/§9): keeps device secrets out of `devices.json`
+//! `SecretStore`: keeps device secrets out of `devices.json`
 //! entirely. Real storage is the OS keyring; tests use `InMemorySecretStore`
 //! so `cargo test` never touches the real OS credential manager.
 
@@ -9,22 +9,21 @@ use std::sync::Mutex;
 
 use crate::error::AppError;
 
-/// Service name used for every keyring entry (SPEC.md §4).
+/// Service name used for every keyring entry.
 const SERVICE: &str = "DaSSHboard";
 
-/// Secret storage keyed by device id. `get` is unused by Phase 1's commands
-/// (no command reads a secret back to the frontend — SPEC.md §5/§8) but is
-/// part of the trait now since Phase 2's SSH auth needs it and the trait
-/// boundary is the right place to keep keyring access mockable.
+/// Secret storage keyed by device id. No command reads a secret back to the
+/// frontend, but `get` is part of the trait since SSH auth needs it and the
+/// trait boundary is the right place to keep keyring access mockable.
 pub trait SecretStore: Send + Sync {
     fn set(&self, device_id: &str, secret: &str) -> Result<(), AppError>;
     /// Reads back the stored secret, if any. Never exposed to the frontend —
     /// called only from `commands::device_access::resolve_credentials` on every `connect`
     /// and `test_connection`, to build the `AuthCredentials` used to
-    /// authenticate (SPEC.md §6).
+    /// authenticate.
     fn get(&self, device_id: &str) -> Result<Option<String>, AppError>;
     /// Deletes the secret for `device_id`. Idempotent: a missing entry is
-    /// not an error (SPEC.md §5, `delete_device` notes).
+    /// not an error.
     fn delete(&self, device_id: &str) -> Result<(), AppError>;
 }
 
@@ -119,7 +118,7 @@ impl SecretStore for InMemorySecretStore {
     }
 }
 
-/// Fallible test double for B2 coverage: `InMemorySecretStore::set` can never
+/// Fallible test double: `InMemorySecretStore::set` can never
 /// fail, so no existing test could exercise "device persisted, secret write
 /// failed" (a keyring locked/unavailable, or a dismissed OS credential
 /// prompt). Wraps an `InMemorySecretStore` and lets a test arm `set`/`delete`

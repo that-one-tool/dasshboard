@@ -30,7 +30,7 @@ tauri-plugin-opener = "=2.7.2"
 tauri-plugin-dialog = "=2.8.4"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.150"
-# SSH client + key loading (used starting Phase 2 — SessionManager, russh client, PTY/shell).
+# SSH client + key loading (SessionManager, russh client, PTY/shell).
 # Exact: 0.62.5-0.64.1 can stall a whole session (russh#789); 0.65.0 fixes a
 # pre-auth keepalive busy loop (russh#791).
 russh = "=0.65.2"
@@ -39,13 +39,13 @@ russh = "=0.65.2"
 # assemble its optimized routines, which isn't installed in this environment
 # and isn't a prerequisite we install ourselves. "prebuilt-nasm" downloads
 # AWS's prebuilt NASM objects at build time instead, avoiding the local
-# NASM requirement. See HANDOFF.md Phase 0 entry.
+# NASM requirement.
 aws-lc-rs = { version = "1.17.1", features = ["prebuilt-nasm"] }
-# OS keychain for device secrets (used starting Phase 1 — SecretStore).
+# OS keychain for device secrets (SecretStore).
 keyring = "4.1.5"
 # Wipes passwords/passphrases from memory once used (already a russh dependency).
 zeroize = "1.9.0"
-# Async runtime backing SessionManager's per-session tasks (used starting Phase 2).
+# Async runtime backing SessionManager's per-session tasks.
 tokio = { version = "1.53.0", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 # Serial/COM device sessions (SerialSessionManager). Pinned exactly like the
 # other crates. `default-features = false` drops the `libudev` feature (Linux
@@ -60,9 +60,9 @@ tokio-serial = { version = "=5.4.4", default-features = false }
 # byte pump bridges its sync reader/writer to the async `SessionSink` via
 # `spawn_blocking`. Pinned exactly like the other crates.
 portable-pty = "=0.9.0"
-# Device/profile/session ids (used starting Phase 1).
+# Device/profile/session ids.
 uuid = { version = "1.24.0", features = ["v4", "serde"] }
-# Typed error enums for AppError (used starting Phase 1).
+# Typed error enums for AppError.
 thiserror = "2.0.18"
 tauri-plugin-window-state = "=2.5.0"
 # In-app updates (see `updater.rs`): checks the CrabNebula endpoint in
@@ -109,9 +109,8 @@ windows-sys = { version = "=0.61.2", features = ["Win32_System_SystemInformation
 
 [dev-dependencies]
 # Temp-dir fixtures for DeviceStore tests (missing/corrupt-file recovery,
-# atomic-write behavior) — never touches the real app config dir. Added in
-# Phase 1; not part of the Phase 0 pinned-dependency table, pinned exactly
-# here per the same convention.
+# atomic-write behavior) — never touches the real app config dir. Pinned
+# exactly.
 tempfile = "=3.27.0"
 
 [lints.clippy]

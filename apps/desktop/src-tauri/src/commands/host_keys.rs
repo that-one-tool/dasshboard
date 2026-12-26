@@ -49,7 +49,7 @@ impl ConnectPrompter for TauriPrompter {
     }
 }
 
-/// Resolve a pending host-key trust prompt (SPEC §5). Unknown/stale prompt ⇒
+/// Resolve a pending host-key trust prompt. Unknown/stale prompt ⇒
 /// no-op.
 #[tauri::command]
 pub fn respond_host_key(state: State<'_, AppState>, prompt_id: String, accept: bool) {

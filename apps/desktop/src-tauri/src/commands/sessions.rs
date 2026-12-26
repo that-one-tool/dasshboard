@@ -29,7 +29,7 @@ use crate::x11::X11Local;
 const SESSION_STATUS_EVENT: &str = "session_status";
 const SESSION_LATENCY_EVENT: &str = "session_latency";
 
-/// Wire payload of the `session_status` event (SPEC.md §5), `camelCase`.
+/// Wire payload of the `session_status` event, `camelCase`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SessionStatusPayload {
@@ -131,7 +131,7 @@ impl TauriSessionSink {
 
 impl SessionSink for TauriSessionSink {
     fn on_data(&self, bytes: &[u8]) {
-        // Verbatim server output (SPEC §3), until the frontend reads it.
+        // Verbatim server output, until the frontend reads it.
         self.output.push(bytes);
         self.record(bytes);
     }
@@ -176,8 +176,8 @@ async fn read_session_output(streams: &OutputStreams, id: &str, from: u64) -> Ch
     chunk
 }
 
-/// A session's next output after offset `from`, waiting a while for some
-/// (SPEC §3). Binary: `start` (u64, big-endian), an end flag byte, the bytes.
+/// A session's next output after offset `from`, waiting a while for some.
+/// Binary: `start` (u64, big-endian), an end flag byte, the bytes.
 #[tauri::command]
 pub async fn read_output(
     streams: State<'_, OutputStreams>,
@@ -188,7 +188,7 @@ pub async fn read_output(
     Ok(Response::new(chunk.encode()))
 }
 
-/// Open a live shell session (SPEC §5). Returns the new `sessionId`; the shell
+/// Open a live shell session. Returns the new `sessionId`; the shell
 /// itself is driven on a background task, its output read with `read_output`
 /// and its lifecycle reported as `session_status`. Async so the command runs on
 /// Tauri's tokio runtime, which the registry's `tokio::spawn` needs.
@@ -333,7 +333,7 @@ fn serial_params_of(connection: &Connection, connect_snippet: Option<&str>) -> S
     }
 }
 
-/// Forward keystrokes to a session (SPEC §5). Unknown/closed session ⇒ no-op.
+/// Forward keystrokes to a session. Unknown/closed session ⇒ no-op.
 /// `binary` marks xterm's binary input (see [`stdin_bytes`]).
 #[tauri::command]
 pub async fn write_stdin(
@@ -359,7 +359,7 @@ fn stdin_bytes(data: String, binary: bool) -> Vec<u8> {
         .collect()
 }
 
-/// Resize a session's terminal (SPEC §5). Unknown/closed session ⇒ no-op. A
+/// Resize a session's terminal. Unknown/closed session ⇒ no-op. A
 /// serial session has no window size, so its resize is a no-op.
 #[tauri::command]
 pub async fn resize_pty(
@@ -372,7 +372,7 @@ pub async fn resize_pty(
     Ok(())
 }
 
-/// Gracefully disconnect a session (SPEC §5). Idempotent: an unknown
+/// Gracefully disconnect a session. Idempotent: an unknown
 /// `sessionId` is a no-op.
 #[tauri::command]
 pub async fn disconnect(state: State<'_, AppState>, session_id: String) -> Result<(), AppError> {
@@ -380,7 +380,7 @@ pub async fn disconnect(state: State<'_, AppState>, session_id: String) -> Resul
     Ok(())
 }
 
-/// Connect + authenticate + close, no shell (SPEC §5), with the device as
+/// Connect + authenticate + close, no shell, with the device as
 /// edited in the form (saved or not; nothing is persisted). Surfaces the auth
 /// outcome as `Ok(())` / `Err(AppError)`. Shares the host-key path, so a
 /// first-contact test can raise a `host_key_prompt` like a live connect.

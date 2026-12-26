@@ -3,7 +3,7 @@
  *
  * The collapsible left menu: « collapses it to a thin bar holding » (expand)
  * and two count chips (connected devices, running port forwards);
- * Ctrl+Shift+B (Cmd+B on macOS) toggles it. The state is per-window workspace state.
+ * Ctrl+Shift+B (Cmd+B on macOS) toggles it. The state is workspace state.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { initSidebarRail, type SidebarRail, type SidebarRailOptions } from "./sidebarRail";

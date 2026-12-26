@@ -112,7 +112,7 @@ export class DeviceFormActions {
   }
 }
 
-/** Serial/local-shell and agent-auth devices never carry a secret (SPEC §4),
+/** Serial/local-shell and agent-auth devices never carry a secret,
  * whatever the hidden secret field holds. */
 function secretToSend(values: FormValues): string | undefined {
   return decideSecretToSend(values.secret, values.kind, values.auth?.method);

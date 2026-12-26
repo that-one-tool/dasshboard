@@ -1,6 +1,6 @@
 /**
  * Pure validation for SSH port-forwards, mirroring the Rust `validate_forwards`
- * rules (SPEC §1). No DOM access — the T3 forwarding editor calls these to block
+ * rules. No DOM access — the forwarding editor calls these to block
  * an invalid save and highlight the offending row; the backend remains the
  * source of truth.
  */

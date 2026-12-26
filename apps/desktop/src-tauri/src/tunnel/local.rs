@@ -77,7 +77,7 @@ impl Destination {
 /// kind, a non-loopback address, or a port already in use. Loopback is checked
 /// again here, not only when a device is saved, so a hand-edited
 /// `devices.json` can never expose a forward — least of all an open SOCKS
-/// proxy — to the network (SPEC §8).
+/// proxy — to the network.
 async fn listen(forward: &Forward) -> Option<(TcpListener, Destination)> {
     let destination = Destination::of(forward)?;
     if !is_loopback(&forward.local_addr) {

@@ -1,7 +1,7 @@
 import { invokeChecked, invokeMutation } from "./invoke";
 
 /* ============================================================================
- * Device types (SPEC section 4)
+ * Device types
  * ============================================================================ */
 
 export type AuthMethod = "password" | "key" | "agent";
@@ -41,7 +41,7 @@ export type X11Forwarding = "off" | "untrusted" | "trusted";
 interface DeviceCommon {
   id: string;
   name: string;
-  /** Phase 5: reconnect automatically on an unexpected drop (default false). */
+  /** Reconnect automatically on an unexpected drop (default false). */
   autoReconnect: boolean;
   /**
    * Free-form labels for organizing/filtering the device list (both kinds).

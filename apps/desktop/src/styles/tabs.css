@@ -1,5 +1,5 @@
 /* ============================================================================
- * Tabs (Tabs milestone, Phase 1): strip on top, the active workspace below.
+ * Tabs: strip on top, the active workspace below.
  * `#pane-root` keeps its `.pane-root` class (flex) but `.tab-root` stacks the
  * strip over the workspace stack. Inactive panels are `display:none` so their
  * background sessions keep running; the active panel holds a full `.grid-root`.

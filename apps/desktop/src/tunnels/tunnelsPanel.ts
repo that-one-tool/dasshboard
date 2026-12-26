@@ -1,5 +1,5 @@
 /**
- * The Tunnels sidebar card (SPEC tunnels §6): a section under Devices listing
+ * The Tunnels sidebar card: a section under Devices listing
  * every SSH device that has port forwards with a Start all / Stop all control,
  * a live status icon, and per-forward rows (status dot, name over
  * `local → remote`, copy-endpoint, and the forward's own Start/Stop). It is

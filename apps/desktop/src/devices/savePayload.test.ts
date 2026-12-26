@@ -43,7 +43,7 @@ describe("decideSecretToSend", () => {
 
   describe("serial devices", () => {
     it("never sends a secret for a serial device, even if one was typed", () => {
-      // A serial device has no keyring secret (SPEC §4).
+      // A serial device has no keyring secret.
       expect(decideSecretToSend("typed-anyway", "serial")).toBeUndefined();
     });
 
@@ -54,7 +54,7 @@ describe("decideSecretToSend", () => {
 
   describe("local shell devices", () => {
     it("never sends a secret for a local shell, even if one was typed", () => {
-      // A local shell has no keyring secret (SPEC §4), like serial.
+      // A local shell has no keyring secret, like serial.
       expect(decideSecretToSend("typed-anyway", "localShell")).toBeUndefined();
     });
   });

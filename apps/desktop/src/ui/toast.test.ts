@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  *
- * Unit tests for `showToast` (F7): a burst of identical back-to-back calls
+ * Unit tests for `showToast`: a burst of identical back-to-back calls
  * (e.g. one `onError` per failed pane in a `Promise.allSettled`) previously
  * stacked a `.toast` node per call with no cap or dedup. These tests cover
  * the fix — dedup of an exact repeat (which just restarts its dismiss timer

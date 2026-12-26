@@ -104,7 +104,7 @@ the Flatpak):
 | `known_hosts.json`     | Trusted host keys (TOFU), and `resetAt` when it replaced a damaged file (unknown hosts warn until dismissed in Trusted hosts) |
 | `sftp_bookmarks.json`  | SFTP bookmarks for each device                                            |
 | `commands.json`        | The command library (name, command, whether it runs with Enter)           |
-| `workspace_state.json` | Open tabs, Files panel and side-menu widths, side menu collapsed, tunnels left running/stopped, collapsed device sections, per instance (not synced) |
+| `workspace_state.json` | Open tabs, Files panel and side-menu widths, side menu collapsed, tunnels left running/stopped, collapsed device sections. Shared by all running instances but not synced between them: the last save wins |
 
 None of these files is overwritten while it can't be read. Edited remote files
 not uploaded when the app closed are kept in `recovered-edits` in the app data

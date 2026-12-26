@@ -1,5 +1,5 @@
 /**
- * Settings controller (Phase 5): loads `settings.json`, owns the current
+ * Settings controller: loads `settings.json`, owns the current
  * in-memory settings, renders the settings dialog, applies terminal appearance
  * live to every pane, and persists the id of the last-used profile. Thin glue
  * over the settings IPC; the pure bits (theme mapping, defaults) live in
@@ -43,7 +43,7 @@ export interface SettingsControllerOptions {
   onError: (message: string) => void;
 }
 
-/** Matches the backend `KeepaliveSettings` defaults (SPEC §6). */
+/** Matches the backend `KeepaliveSettings` defaults. */
 export const DEFAULT_KEEPALIVE_SETTINGS = {
   intervalSecs: 30,
   countMax: 3,
@@ -179,7 +179,7 @@ export class SettingsController {
   }
 
   /**
-   * Persist the id of the profile currently loaded into the workspace (SPEC §7),
+   * Persist the id of the profile currently loaded into the workspace,
    * so it can be reloaded on the next start when no default profile is set.
    * Skips the write when the id is unchanged, so re-rendering the profile list
    * doesn't rewrite `settings.json` needlessly.

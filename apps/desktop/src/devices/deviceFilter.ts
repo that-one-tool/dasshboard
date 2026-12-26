@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the device sidebar's search + tag grouping (feature #3).
+ * Pure helpers for the device sidebar's search + tag grouping.
  *
  * No DOM, no i18n, no side effects — so the search-match, tag-parse and
  * group-by-tag rules are unit-testable in isolation, mirroring how

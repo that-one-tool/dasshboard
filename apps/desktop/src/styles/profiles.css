@@ -1,5 +1,5 @@
 /* ============================================================================
- * Profiles (Phase 4): sidebar list + toolbar bar with dirty dot
+ * Profiles: sidebar list + toolbar bar with dirty dot
  * ========================================================================== */
 
 /* Mirrors `.device-list-header`: padded, underlined section title. A flex row
@@ -103,7 +103,7 @@
 
 /* Prompt dialog (Save As / Rename) reuses the shared .dialog styling. The body
  * isn't in a padded wrapper, so inset the input and actions directly (matches
- * `.settings-content` / `.confirm-content` — Phase 6). */
+ * `.settings-content` / `.confirm-content`). */
 .prompt-input {
 	width: calc(100% - 2rem);
 	box-sizing: border-box;

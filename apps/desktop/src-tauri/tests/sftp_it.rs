@@ -1,5 +1,4 @@
-//! SFTP integration tests (closes the SPEC §9 / roadmap gap: `SftpManager` was
-//! previously covered only by unit + DOM tests).
+//! SFTP integration tests.
 //!
 //! Like `ssh_it.rs`, these run entirely in-process: a minimal `russh` **server**
 //! that accepts the `sftp` subsystem and serves it from an in-memory filesystem

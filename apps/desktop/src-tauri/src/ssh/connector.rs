@@ -14,7 +14,7 @@ use super::prompts::{ConnectPrompter, ConnectPrompts};
 use crate::error::AppError;
 use crate::known_hosts::KnownHostsStore;
 
-/// How long a connect may take, per stage — SPEC.md §6.
+/// How long a connect may take, per stage.
 #[derive(Debug, Clone, Copy)]
 pub struct ConnectTimeouts {
     /// Reaching the host (TCP connect), for each of its addresses.

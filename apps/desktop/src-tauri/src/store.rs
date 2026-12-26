@@ -1,8 +1,8 @@
-//! `DeviceStore` (SPEC.md §4): loads/saves `devices.json` with atomic
+//! `DeviceStore`: loads/saves `devices.json` with atomic
 //! writes, recovering rather than crashing on a missing or corrupt file.
 //!
 //! Takes a directory path injected by the caller (not a hardcoded app
-//! dir) so tests can point it at a temp dir (SPEC.md §10).
+//! dir) so tests can point it at a temp dir.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -18,7 +18,7 @@ use crate::store_cell::{StoreCell, WriteTurn};
 const DEVICES_FILE: &str = "devices.json";
 const CURRENT_VERSION: u32 = 1;
 
-/// On-disk shape of `devices.json` (SPEC.md §4).
+/// On-disk shape of `devices.json`.
 #[derive(Debug, Serialize, Deserialize)]
 struct DevicesFile {
     version: u32,
@@ -41,7 +41,7 @@ impl DeviceStore {
     ///
     /// Both recovery paths log a single line to stderr (never containing
     /// secret material — `devices.json` never holds secrets in the first
-    /// place, per SPEC.md §4).
+    /// place).
     pub fn load(dir: PathBuf) -> Self {
         let devices = StoreCell::from_read(Self::read_from_disk(&dir), Vec::new());
         DeviceStore {
@@ -378,7 +378,7 @@ mod tests {
         assert!(dir.path().join(DEVICES_FILE).exists());
     }
 
-    // -- B1: persist failure must not diverge memory from disk ------------
+    // -- persist failure must not diverge memory from disk ------------
 
     /// Forces the store's next `persist()` to fail: replaces the store's
     /// target directory with a plain file, so `fs::create_dir_all` inside

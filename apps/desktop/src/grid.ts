@@ -1,5 +1,5 @@
 /**
- * The multi-pane grid (SPEC §7, Phase 3): an N×M CSS Grid of independent
+ * The multi-pane grid: an N×M CSS Grid of independent
  * `TerminalPane`s, a toolbar preset picker, draggable splitters, pane focus, and
  * the grid-shrink teardown flow. This module is thin DOM glue — every layout
  * decision (preset → model, splitter clamping/normalization, row-major pane
@@ -38,11 +38,11 @@ export interface GridOptions {
   /**
    * Fired after any change to the saved-state of the workspace (grid shape,
    * splitter sizes, or a pane's assigned device). The profile manager uses it
-   * to recompute the dirty-state dot (Phase 4). Suppressed during a profile
+   * to recompute the dirty-state dot. Suppressed during a profile
    * load, which emits exactly one change at the end.
    */
   onChange?: () => void;
-  /** Supplies current terminal appearance settings to each pane (Phase 5). */
+  /** Supplies current terminal appearance settings to each pane. */
   getTerminalSettings?: () => TerminalSettings;
   /** A pane's status changed (or a pane went away): the side menu recounts
    * the connected devices. */
@@ -84,7 +84,7 @@ export class Grid {
 
   // Splitter drag state. `drag` is non-null only while a splitter is held; the
   // pointer position is coalesced into a single rAF so we relayout/re-fit at most
-  // once per frame instead of on every mousemove (SPEC §7).
+  // once per frame instead of on every mousemove.
   private drag: SplitterDrag | null = null;
   private dragPointer = { x: 0, y: 0 };
   private dragRaf = 0;
@@ -190,8 +190,8 @@ export class Grid {
 
   /**
    * Switches to a preset. On a shrink, panes beyond the new count are dropped in
-   * row-major order; if any carries a live session the user must confirm first
-   * (SPEC §7). Kept panes (and their live sessions) are preserved in place.
+   * row-major order; if any carries a live session the user must confirm first.
+   * Kept panes (and their live sessions) are preserved in place.
    */
   private async setPreset(id: PresetId): Promise<void> {
     const container = this.beginTransition();
@@ -280,7 +280,7 @@ export class Grid {
   }
 
   /* -------------------------------------------------------------------------
-   * Profiles (SPEC §4/§7, Phase 4)
+   * Profiles
    * ---------------------------------------------------------------------- */
 
   /** A comparable snapshot of the live workspace (grid + row-major device ids). */
@@ -316,14 +316,14 @@ export class Grid {
     return this.cells.filter((c) => c.pane.hasLiveSession()).length;
   }
 
-  /** Apply terminal appearance settings live to every pane's terminal (Phase 5). */
+  /** Apply terminal appearance settings live to every pane's terminal. */
   applyTerminalSettings(settings: TerminalSettings): void {
     for (const cell of this.cells) cell.pane.applyTerminalSettings(settings);
   }
 
   /**
    * Re-fit every pane to its container and push the resulting size to any live
-   * PTY (Tabs, Phase 1). A hidden grid (`display:none`) can't be measured by
+   * PTY. A hidden grid (`display:none`) can't be measured by
    * xterm's FitAddon, so its terminals are laid out at zero size while
    * backgrounded; `TabManager` calls this right after unhiding the tab so the
    * now-visible terminals size correctly. Mirrors the fit→syncSize sequence the
@@ -341,8 +341,8 @@ export class Grid {
 
   /**
    * Rebuild the grid from a workspace snapshot (grid shape + row-major device
-   * ids): one tab of a profile being loaded (SPEC §7), or a tab's saved
-   * workspace restored on launch (Tabs, Phase 3). See {@link applyWorkspace}.
+   * ids): one tab of a profile being loaded, or a tab's saved
+   * workspace restored on launch. See {@link applyWorkspace}.
    */
   async applySnapshot(
     snapshot: WorkspaceSnapshot,
@@ -573,7 +573,7 @@ export class Grid {
    * live backend session) and removes the grid-level drag listeners. A pane
    * build still in flight stops at its next await (see `createLiveCells`).
    *
-   * NOTE: app-close clean disconnect (SPEC §7) is handled on the *backend* — a
+   * NOTE: app-close clean disconnect is handled on the *backend* — a
    * Tauri `CloseRequested` handler calls `SessionManager::disconnect_all()`
    * before the window is destroyed (see `src-tauri/src/lib.rs`), which is robust
    * even if the webview is already tearing down.

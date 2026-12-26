@@ -3,7 +3,7 @@
  * bottom-corner container, used for both errors and success confirmations.
  *
  * A burst of identical back-to-back calls (e.g. one `onError` per failed pane
- * in a `Promise.allSettled`) would otherwise stack unboundedly (F7): an exact
+ * in a `Promise.allSettled`) would otherwise stack unboundedly: an exact
  * repeat of the last toast just restarts its dismiss timer instead of adding a
  * node, and the container is capped at `TOAST_MAX_CONCURRENT` distinct toasts,
  * dropping the oldest first.
@@ -16,7 +16,7 @@ const INFO_TOAST_DURATION_MS = 60_000;
 /** Max toasts stacked at once; a burst (e.g. N failed panes) drops the oldest. */
 const TOAST_MAX_CONCURRENT = 3;
 
-/** Pending auto-dismiss timers, keyed by toast element (F7). */
+/** Pending auto-dismiss timers, keyed by toast element. */
 const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
 function getToastContainer(): HTMLElement {
@@ -70,7 +70,7 @@ function capToastCount(container: HTMLElement): void {
  * Shows a toast notification for errors or success messages.
  *
  * A burst of identical back-to-back calls (e.g. one `onError` per failed pane
- * in a `Promise.allSettled`) would otherwise stack unboundedly (F7): an exact
+ * in a `Promise.allSettled`) would otherwise stack unboundedly: an exact
  * repeat of the last toast just restarts its dismiss timer instead of adding
  * a new node, and the container is capped at `TOAST_MAX_CONCURRENT` distinct
  * toasts, dropping the oldest first.

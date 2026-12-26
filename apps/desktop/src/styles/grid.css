@@ -1,5 +1,5 @@
 /* ============================================================================
- * Grid of panes (Phase 3)
+ * Grid of panes
  * ============================================================================ */
 
 /* Overrides `.pane-root`'s flex layout: toolbar on top, grid area below. */
@@ -90,7 +90,7 @@
 }
 
 /* Splitters are absolutely positioned over the grid at track boundaries so they
- * are independent of the CSS Grid track structure (SPEC §7, 6px hit area). */
+ * are independent of the CSS Grid track structure (6px hit area). */
 .grid-splitter {
 	position: absolute;
 	z-index: 10;

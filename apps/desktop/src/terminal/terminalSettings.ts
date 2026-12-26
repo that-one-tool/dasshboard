@@ -1,12 +1,12 @@
 /**
- * Terminal appearance helpers (Phase 5): the default settings and the mapping
+ * Terminal appearance helpers: the default settings and the mapping
  * from a `TerminalTheme` name to an xterm.js theme object. Pure — no DOM — so
  * the theme mapping is unit-tested in `terminalSettings.test.ts`.
  */
 
 import type { TerminalSettings, TerminalTheme } from "../ipc";
 
-/** Matches the backend `SettingsStore` defaults (SPEC §4). */
+/** Matches the backend `SettingsStore` defaults. */
 export const DEFAULT_TERMINAL_SETTINGS: TerminalSettings = {
   fontSize: 14,
   fontFamily: '"Cascadia Mono", Consolas, monospace',

@@ -1,7 +1,7 @@
 import { invokeChecked, invokeMutation } from "./invoke";
 
 /* ============================================================================
- * Import / export commands (SPEC §5, JSON transfer)
+ * Import / export commands (JSON transfer)
  * ============================================================================ */
 
 /**

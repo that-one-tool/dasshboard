@@ -1,23 +1,23 @@
 /**
- * Pure grid math for the multi-pane workspace (SPEC §4/§7, Phase 3). This module
+ * Pure grid math for the multi-pane workspace. This module
  * is deliberately free of the DOM so it is unit-testable in isolation; the thin
  * glue in `grid.ts` renders the results. It mirrors the pure/glue split used by
  * `overlay.ts` / `pane.ts`.
  *
- * The grid model matches SPEC §4 exactly (`{ rows, cols, rowSizes, colSizes }`,
- * sizes are fractions summing to ≈1) so Phase 4 can persist it verbatim.
+ * The grid model is exactly `{ rows, cols, rowSizes, colSizes }` (sizes are
+ * fractions summing to ≈1) so profiles can persist it verbatim.
  */
 
 import { tp } from "./i18n";
 
-/** Smallest fraction any single track may occupy (SPEC §7 splitter clamp). */
+/** Smallest fraction any single track may occupy (splitter clamp). */
 export const MIN_TRACK_FRACTION = 0.15;
 
-/** The grid presets offered in the toolbar (SPEC §7), read as `rows x cols`. */
+/** The grid presets offered in the toolbar, read as `rows x cols`. */
 export const PRESET_IDS = ["1x1", "2x1", "1x2", "2x2", "3x1", "3x2"] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
-/** Persisted grid shape (SPEC §4). `rowSizes`/`colSizes` are fractions ≈1. */
+/** Persisted grid shape. `rowSizes`/`colSizes` are fractions ≈1. */
 export interface GridModel {
   rows: number;
   cols: number;
@@ -50,7 +50,7 @@ export function equalSizes(n: number): number[] {
   return normalizeSizes(new Array<number>(n).fill(1 / n));
 }
 
-/** Builds the model for a preset, with equal track sizes (SPEC §7). */
+/** Builds the model for a preset, with equal track sizes. */
 export function presetToModel(id: PresetId): GridModel {
   const parts = id.split("x").map((s) => Number.parseInt(s, 10));
   const rows = parts[0] ?? 1;
@@ -95,7 +95,7 @@ export function cumulativeFractions(sizes: number[]): number[] {
  * `boundaryIndex` and `boundaryIndex + 1` is moved so the cumulative fraction at
  * the boundary becomes `targetCumulative` (typically the pointer position as a
  * fraction of the container). Only the two adjacent tracks change; their combined
- * size is preserved, each clamped to `MIN_TRACK_FRACTION` (SPEC §7). The result
+ * size is preserved, each clamped to `MIN_TRACK_FRACTION`. The result
  * is re-normalized so many successive drags cannot accumulate drift away from 1.
  */
 export function resizeTrack(
@@ -137,7 +137,7 @@ export function resizeTrack(
 
 /**
  * How panes map when the cell count changes. Assignments are preserved in
- * **row-major** (linear index) order (SPEC §4/§7): the shared prefix is kept,
+ * **row-major** (linear index) order: the shared prefix is kept,
  * a shrink drops the tail, a grow appends fresh empty panes.
  */
 export interface PaneRemap {
@@ -161,7 +161,7 @@ export function remapPanes(oldCount: number, newCount: number): PaneRemap {
   return { keep, dropped, added };
 }
 
-/** Confirmation copy shown before a shrink tears down live sessions (SPEC §7). */
+/** Confirmation copy shown before a shrink tears down live sessions. */
 export function shrinkConfirmMessage(liveCount: number): string {
   return tp("grid.shrink", liveCount);
 }

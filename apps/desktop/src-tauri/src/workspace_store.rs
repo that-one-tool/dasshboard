@@ -1,9 +1,9 @@
-//! `WorkspaceStore` (Tabs milestone, Phase 3): loads/saves the per-instance
+//! `WorkspaceStore`: loads/saves
 //! `workspace_state.json` (the open tabs + active index) with atomic writes,
 //! recovering rather than crashing on a missing or corrupt file. A simpler
 //! sibling of `ProfileStore` — the whole state is replaced on each save (no
 //! upsert/default bookkeeping), and it is NOT reloaded by the multi-instance
-//! config sync, since tab layout is per-window UI state.
+//! config sync, since tab layout is UI state.
 //!
 //! Takes a directory path injected by the caller (like the other stores) so
 //! tests can point it at a temp dir.

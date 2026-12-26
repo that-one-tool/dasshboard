@@ -1,9 +1,8 @@
 /**
- * Pure formatting logic for the Phase 0 walking-skeleton version banner.
+ * Pure formatting logic for the version banner.
  *
  * Kept separate from `main.ts`'s DOM/IPC wiring so it's unit-testable
- * without a Tauri runtime or a document (SPEC.md section 9: Vitest covers
- * pure logic).
+ * without a Tauri runtime or a document.
  */
 export function formatPingMessage(version: string): string {
 	const trimmed = version.trim();

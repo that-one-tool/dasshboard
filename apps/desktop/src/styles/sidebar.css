@@ -42,7 +42,7 @@
 }
 
 /* Shared section-title typography for the sidebar's Devices and Profiles
- * headers so the two sections read as the same kind of section (Phase 6). */
+ * headers so the two sections read as the same kind of section. */
 .device-list-header h2,
 .sidebar-section-title {
 	margin: 0;
@@ -117,7 +117,7 @@
 	flex: 0 0 auto;
 }
 
-/* Sidebar search box (feature #3). */
+/* Sidebar search box. */
 .device-search-wrap {
 	padding: 8px 0 6px;
 }

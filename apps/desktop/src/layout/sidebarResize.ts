@@ -1,6 +1,6 @@
 /**
  * The resizable left menu. It keeps the CSS default (20rem) until first
- * resized; after that its width is user state, persisted per window in
+ * resized; after that its width is user state, persisted in
  * `workspace_state.json` and restored on launch. The 20rem minimum always
  * wins; the maximum leaves the terminal grid (`#pane-root`, which excludes an
  * open Files panel) at least `MIN_GRID_REM`.

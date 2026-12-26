@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  *
- * Unit tests for `ProfileManager` (Phase 4) — the sidebar/toolbar orchestration
+ * Unit tests for `ProfileManager` — the sidebar/toolbar orchestration
  * over the profile IPC commands and the tabbed workspace. Drives the class
  * through its rendered DOM (mirroring `deviceManager.test.ts`), with `../ipc`
  * mocked and an in-memory fake of the tab set (`fakeTabs`), whose grids only
@@ -691,7 +691,7 @@ describe("ProfileManager rename", () => {
   });
 });
 
-describe("ProfileManager busy guard (F12)", () => {
+describe("ProfileManager busy guard", () => {
   it("does not open a profile's tabs twice on a rapid double click of Load", async () => {
     const ws = fakeTabs([{ name: "A", live: 1 }]);
     wireStore([labProfile()], null);

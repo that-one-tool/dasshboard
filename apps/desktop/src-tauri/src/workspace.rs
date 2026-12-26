@@ -1,12 +1,14 @@
-//! The `WorkspaceState` model (Tabs milestone, Phase 3): the set of open tabs
-//! and the active one, persisted per-instance to `workspace_state.json` so the
+//! The `WorkspaceState` model: the set of open tabs
+//! and the active one, persisted to `workspace_state.json` so the
 //! app reopens the same tabs on restart. Each tab reuses the profile `Grid` /
 //! `Pane` shapes (grid layout + row-major device assignment) plus a display
 //! name and an optional linked-profile id (for the strip badge/dirty dot).
 //!
-//! This is per-instance UI state, deliberately separate from `profiles.json`
-//! and NOT watched by the multi-instance config watcher — one window's tab
-//! layout must never clobber another's.
+//! This is UI state, deliberately separate from `profiles.json`. All running
+//! instances share one `workspace_state.json`: it is read at launch and is not
+//! reloaded by the config watcher, so a save never changes the tabs open in
+//! another instance. Each save replaces the whole file, so the last one wins at
+//! the next launch.
 
 use std::collections::BTreeMap;
 
@@ -60,7 +62,7 @@ impl TabState {
     }
 }
 
-/// The docked Files (SFTP) panel's per-instance UI state: whether it is open,
+/// The docked Files (SFTP) panel's UI state: whether it is open,
 /// collapsed to the rail, its width in px, and the device last selected in its
 /// picker (preselected on restore, but never auto-reconnected). Entirely
 /// cosmetic — a bad value can only mis-size a panel — so it carries no

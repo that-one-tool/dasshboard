@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use crate::error::AppError;
 
-/// Lifecycle status mirrored to the frontend `session_status` event
-/// (SPEC.md §5). Serializes to the exact lowercase strings in the spec.
+/// Lifecycle status mirrored to the frontend `session_status` event.
+/// Serializes to the exact lowercase strings the frontend expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionStatus {
     Connecting,
@@ -53,7 +53,7 @@ impl SessionStatus {
 /// impl emits Tauri events / streams over the IPC channel; the test impl
 /// records into channels. Kept object-safe (`Arc<dyn SessionSink>`).
 pub trait SessionSink: Send + Sync {
-    /// Verbatim server output bytes → per-session IPC channel (SPEC.md §3).
+    /// Verbatim server output bytes → per-session IPC channel.
     fn on_data(&self, bytes: &[u8]);
     /// A lifecycle change → `session_status` event.
     fn on_status(&self, status: SessionStatus, message: Option<String>);

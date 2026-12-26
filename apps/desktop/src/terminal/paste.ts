@@ -1,5 +1,5 @@
 /**
- * Pure paste-safety helpers (Phase 5). Pasting text with a newline into a shell
+ * Pure paste-safety helpers. Pasting text with a newline into a shell
  * runs a line as a command (a trailing newline auto-executes; multiple lines run
  * several), so the pane confirms first. No DOM here — unit-tested in
  * `paste.test.ts`.

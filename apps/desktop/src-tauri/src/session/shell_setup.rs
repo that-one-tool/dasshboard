@@ -8,7 +8,7 @@ use crate::error::AppError;
 use crate::ssh::handler::SshHandler;
 use crate::x11::X11Request;
 
-/// PTY terminal type requested from the server — SPEC.md §6.
+/// PTY terminal type requested from the server.
 const TERM: &str = "xterm-256color";
 /// PTY terminal modes sent with the `pty-req`. `IUTF8` (RFC-8160, opcode 42)
 /// tells the server's line discipline the terminal is UTF-8, so cooked-mode

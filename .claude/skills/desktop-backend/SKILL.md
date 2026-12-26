@@ -9,6 +9,13 @@ Adding a command and tests: `apps/desktop/README.md` (Adding things,
 Testing). Module names differ per side (`commands/host_keys.rs` ↔
 `ipc/knownHosts.ts`).
 
+## Rules
+
+- A failure path never destroys the only copy of user content. Before code
+  deletes, truncates or overwrites a file that holds some, work out what
+  happens if each earlier step failed or was refused, and test that step
+  failing.
+
 ## Modules
 
 - `device.rs`, `profile.rs`, `settings.rs` — domain models. Validation and
@@ -25,7 +32,8 @@ Testing). Module names differ per side (`commands/host_keys.rs` ↔
   `run_blocking`/`run_with_state`; its test lists the only sync commands
   allowed (they run on the main thread).
   `config_watch.rs` tells the frontend when they change on disk.
-- `workspace*.rs` — open tabs, restored at launch, per instance.
+- `workspace*.rs` — open tabs, restored at launch; one file shared by all
+  instances, not reloaded, last save wins.
 - `known_hosts.rs` — host-key TOFU store. Damaged or unreadable file → unknown
   hosts are `Unverifiable` (loud prompt).
 - `secret.rs` — OS keychain (service `DaSSHboard`).

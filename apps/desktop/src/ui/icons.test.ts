@@ -1,5 +1,5 @@
 /**
- * Smoke test for the static icon glyphs (F9). Each exported icon is inert SVG
+ * Smoke test for the static icon glyphs. Each exported icon is inert SVG
  * markup injected via `innerHTML` at call sites — this guards that every export
  * is a well-formed `<svg>` string (catching a copy-paste mistake: an empty
  * export, a stray unclosed tag) and that the whole set follows one convention:

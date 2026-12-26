@@ -107,7 +107,7 @@ pub fn run() {
     };
     builder
         .plugin(tauri_plugin_opener::init())
-        // Persist and restore the window state across restarts (Phase 5); on
+        // Persist and restore the window state across restarts; on
         // Wayland without size and position (see `wayland::window_state_flags`).
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -125,19 +125,19 @@ pub fn run() {
         .setup(|app| {
             // Built here, not by Tauri, to grant it clipboard access (paste).
             main_window::create(app)?;
-            // SPEC.md §4: all persisted JSON lives in the Tauri app-config
+            // All persisted JSON lives in the Tauri app-config
             // dir. DeviceStore itself takes a plain directory path (not an
             // AppHandle), so this is the only place that couples it to
             // Tauri's path resolver — tests inject a temp dir directly.
             let config_dir = app.path().app_config_dir()?;
             let device_store = DeviceStore::load(config_dir.clone());
-            // Saved workspace layouts (SPEC.md §4). Same app-config dir as the
+            // Saved workspace layouts. Same app-config dir as the
             // device store; tests inject a temp dir directly.
             let profile_store = ProfileStore::load(config_dir.clone());
-            // App settings (SPEC.md §4): terminal appearance + last-used grid.
+            // App settings: terminal appearance + last-used grid.
             let settings_store = SettingsStore::load(config_dir.clone());
-            // Per-instance open-tabs layout (Tabs milestone, Phase 3). Same
-            // app-config dir; restored on launch, saved (debounced) on change.
+            // Open-tabs layout. Same app-config dir; restored on launch, saved
+            // (debounced) on change.
             let workspace_store = WorkspaceStore::load(config_dir.clone());
             // Per-device SFTP bookmarks (saved remote paths). Same app-config dir.
             let bookmark_store = BookmarkStore::load(config_dir.clone());
@@ -292,7 +292,7 @@ pub fn run() {
         });
 }
 
-/// Window close: hide to the tray when opted in; otherwise (SPEC §7) gracefully
+/// Window close: hide to the tray when opted in; otherwise gracefully
 /// disconnect every live SSH session before the window goes away, so the remote
 /// sees a clean SSH disconnect rather than a dropped TCP socket on process exit.
 /// The disconnect is bounded by its own ~1s timeout so a stuck session can't

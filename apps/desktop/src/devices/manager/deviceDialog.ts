@@ -121,7 +121,7 @@ export class DeviceDialog {
   /**
    * Always start from a fully clean form, for both the new and edit paths, so
    * a secret typed for one device and then cancelled can't be saved against
-   * the next one (SPEC §7, §8). `form.reset()` restores the markup defaults;
+   * the next one. `form.reset()` restores the markup defaults;
    * `clearSecretFields` keeps the empty-field ⇒ omit-secret rule of
    * `decideSecretToSend` true. Forwards start empty for the same reason.
    */

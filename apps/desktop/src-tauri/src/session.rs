@@ -4,7 +4,7 @@
 //!
 //! **This module is deliberately Tauri-free.** Frontend-facing effects go
 //! through [`SessionSink`] and [`ConnectPrompter`], so the whole SSH stack runs
-//! in `cargo test` against an in-process russh server (SPEC.md §9).
+//! in `cargo test` against an in-process russh server.
 //!
 //! No lock is held while a host-key or auth prompt awaits the user; a
 //! disconnect mid-handshake drops the connect future, whose `PromptGuard`
@@ -34,7 +34,7 @@ use shell_setup::{open_ready_shell, ShellSetup};
 
 /// The connection-shaped parameters for a session (as opposed to bookkeeping
 /// like `session_id`/`sink`), bundled so `spawn_shell`/`run_session` don't
-/// need six-plus positional parameters of their own (B8). Constructed by the
+/// need six-plus positional parameters of their own. Constructed by the
 /// `connect` command in `commands/sessions.rs`.
 ///
 /// `pub` (not `pub(crate)`) only so the in-process integration tests in
@@ -51,7 +51,7 @@ pub struct ConnectParams {
     /// agent-forwarding channels and relay them to this machine's agent. Applies
     /// to the target only, never the jump hop.
     pub forward_agent: bool,
-    /// Optional commands to type into the shell once it is ready (SPEC connect
+    /// Optional commands to type into the shell once it is ready (connect
     /// snippet). Already the device's stored snippet text; the session normalizes
     /// its line endings and sends it as keystrokes. `None` ⇒ nothing is sent.
     pub connect_snippet: Option<String>,
@@ -373,7 +373,7 @@ fn shell_handler(
     with_x11(handler, params.x11.take(), sink)
 }
 
-/// Connect + authenticate + close, no shell (SPEC §5, `test_connection`).
+/// Connect + authenticate + close, no shell (`test_connection`).
 /// Uses the same host-key path as a real connect, so a first-contact test
 /// can raise a trust prompt just like a live session. Bounded like one:
 /// the connect by the connector's overall deadline, the close by

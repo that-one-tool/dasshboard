@@ -3,12 +3,13 @@ import { invokeChecked } from "./invoke";
 import type { ProfilePane } from "./profiles";
 
 /* ============================================================================
- * Workspace state (Tabs milestone, Phase 3)
+ * Workspace state
  *
- * Per-instance open-tabs layout, persisted to `workspace_state.json`. Separate
- * from profiles and NOT part of the multi-instance config sync — so these use
- * plain `invokeChecked` (no `markLocalConfigWrite`): the backend deliberately
- * excludes `workspace_state.json` from the config file-watcher.
+ * Open-tabs layout, persisted to `workspace_state.json`. All running instances
+ * share this one file, it is not synced between them, and the last save wins.
+ * Separate from profiles and NOT part of the multi-instance config sync — so
+ * these use plain `invokeChecked` (no `markLocalConfigWrite`): the backend
+ * deliberately excludes `workspace_state.json` from the config file-watcher.
  * ============================================================================ */
 
 /** One saved tab: display name, grid layout, row-major panes, linked profile. */
@@ -19,7 +20,7 @@ export interface WorkspaceTabState {
   linkedProfileId: string | null;
 }
 
-/** The docked Files (SFTP) panel's per-instance UI state (open/collapsed/width
+/** The docked Files (SFTP) panel's UI state (open/collapsed/width
  * + last-selected device, preselected on restore but not auto-reconnected). */
 export interface SftpPanelState {
   open: boolean;

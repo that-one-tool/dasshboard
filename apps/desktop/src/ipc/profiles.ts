@@ -2,7 +2,7 @@ import type { GridModel } from "../gridModel";
 import { invokeChecked, invokeMutation } from "./invoke";
 
 /* ============================================================================
- * Profile types & commands (SPEC §4–5, Phase 4)
+ * Profile types & commands
  * ============================================================================ */
 
 /** A single grid cell in a saved profile. `deviceId: null` is an empty pane. */
@@ -11,7 +11,7 @@ export interface ProfilePane {
 }
 
 /**
- * One tab of a saved profile (SPEC §4). `grid` reuses the frontend `GridModel`
+ * One tab of a saved profile. `grid` reuses the frontend `GridModel`
  * shape (`{ rows, cols, rowSizes, colSizes }`), which matches the backend's
  * `ProfileTab.grid` field exactly. `panes` is row-major, length `rows*cols`.
  */
@@ -21,14 +21,14 @@ export interface ProfileTab {
   panes: ProfilePane[];
 }
 
-/** A saved workspace (SPEC §4): its tabs in strip order, at least one. */
+/** A saved workspace: its tabs in strip order, at least one. */
 export interface Profile {
   id: string;
   name: string;
   tabs: ProfileTab[];
 }
 
-/** Return shape of `list_profiles` (SPEC §5). */
+/** Return shape of `list_profiles`. */
 export interface ProfileList {
   defaultProfileId: string | null;
   profiles: Profile[];
@@ -37,7 +37,7 @@ export interface ProfileList {
   migratedFromV1: boolean;
 }
 
-/** Lists all saved profiles plus the current default id (SPEC §5). */
+/** Lists all saved profiles plus the current default id. */
 export async function listProfiles(): Promise<ProfileList> {
   return invokeChecked<ProfileList>("list_profiles");
 }
@@ -50,12 +50,12 @@ export async function saveProfile(profile: Profile): Promise<Profile> {
   return invokeMutation<Profile>("save_profile", { profile });
 }
 
-/** Deletes a profile; the backend clears the default if it pointed here (SPEC §5). */
+/** Deletes a profile; the backend clears the default if it pointed here. */
 export async function deleteProfile(profileId: string): Promise<void> {
   await invokeMutation<void>("delete_profile", { profileId });
 }
 
-/** Sets (or clears, with `null`) the default profile loaded on start (SPEC §5). */
+/** Sets (or clears, with `null`) the default profile loaded on start. */
 export async function setDefaultProfile(profileId: string | null): Promise<void> {
   await invokeMutation<void>("set_default_profile", { profileId });
 }

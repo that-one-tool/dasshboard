@@ -1,4 +1,4 @@
-//! The `Device` model (SPEC.md §4) and its validation rules.
+//! The `Device` model and its validation rules.
 //!
 //! A device is one of two connection kinds, discriminated on the wire by a
 //! `kind` field flattened onto the device object (`"ssh"` / `"serial"`):
@@ -33,7 +33,7 @@ pub struct Device {
     /// wire shape SSH records have always had).
     #[serde(flatten)]
     pub connection: Connection,
-    /// Reconnect automatically on an *unexpected* drop (Phase 5), off by
+    /// Reconnect automatically on an *unexpected* drop, off by
     /// default. `#[serde(default)]` keeps devices.json written before this field
     /// existed loadable (they read back as `false`).
     #[serde(default)]
@@ -159,8 +159,8 @@ pub enum Connection {
 /// `local_addr:local_port` and sends each connection to `remote_host:remote_port`
 /// as resolved *from the SSH server*; a [`ForwardKind::Dynamic`] one (`ssh -D`)
 /// is a SOCKS proxy whose client names the target per connection, so its remote
-/// fields are unused. For both, validation only accepts a loopback `local_addr`
-/// (SPEC §8), so what they bind is only reachable from this machine. A
+/// fields are unused. For both, validation only accepts a loopback `local_addr`,
+/// so what they bind is only reachable from this machine. A
 /// [`ForwardKind::Remote`] one (`ssh -R`) is the reverse: the server listens on
 /// `remote_host:remote_port` and each connection is dialed from here to
 /// `local_addr:local_port` (any host this machine reaches, like `ssh -R`).
@@ -282,7 +282,7 @@ enum DeviceKind {
 /// Flat, all-optional view of a `Connection` used only for deserialization: it
 /// lets `kind` default to `Ssh` (legacy records) and then dispatches to the
 /// matching variant, reporting a missing required field per kind. Framing
-/// params carry their SPEC defaults so a serial record needs only
+/// params carry their defaults so a serial record needs only
 /// `portName`/`baudRate`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -375,7 +375,7 @@ impl<'de> Deserialize<'de> for Connection {
 }
 
 /// Tagged on the wire by `method`: `{ "method": "password" }` or
-/// `{ "method": "key", "keyPath": "..." }` (SPEC.md §4).
+/// `{ "method": "key", "keyPath": "..." }`.
 ///
 /// Note: serde's container-level `rename_all` only renames variant names,
 /// not the fields of struct variants — each struct variant needs its own
@@ -403,7 +403,7 @@ impl Auth {
     /// The wire-level `method` discriminant (`"password"` / `"key"` / `"agent"`).
     /// Used by `save_device` to detect an auth-method change so a now-meaningless
     /// secret (a password kept as if it were a key passphrase, or vice versa)
-    /// is not left stranded in the keyring (SPEC.md §4/§5).
+    /// is not left stranded in the keyring.
     pub fn method_name(&self) -> &'static str {
         match self {
             Auth::Password => "password",
@@ -492,7 +492,7 @@ impl Device {
         false
     }
 
-    /// Validation rules (SPEC.md §4). Common: non-empty `name`. SSH: non-empty
+    /// Validation rules. Common: non-empty `name`. SSH: non-empty
     /// host/username, port in 1..=65535, and `key` auth requires a non-empty
     /// `keyPath`. Serial: non-empty `portName`, `baudRate` > 0. `port` is
     /// type-bounded to `u16`, so only its lower bound needs a check.
@@ -606,7 +606,7 @@ impl<'a> ClaimedPorts<'a> {
 }
 
 /// Port-forward validation: every forward must have a non-empty name, non-zero
-/// ports, a loopback `local_addr` unless it is remote (SPEC §8), a destination
+/// ports, a loopback `local_addr` unless it is remote, a destination
 /// unless it is dynamic, and no two forwards may claim the same
 /// `(local_addr, local_port)` bind pair, or the same server port, or share an
 /// id (a tunnel keys its forwards by id).
@@ -633,7 +633,7 @@ fn claim_forward_id<'a>(
     ))
 }
 
-/// Field-level checks for a single forward (SPEC §1). Split out so
+/// Field-level checks for a single forward. Split out so
 /// `validate_forwards` stays a simple iterate-and-dedupe loop.
 fn validate_one_forward(forward: &Forward) -> Result<(), AppError> {
     require_non_empty(&forward.id, "forward id must not be empty")?;

@@ -59,6 +59,12 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
   (`panel/panelEdits`) survive a lost link and upload after a reconnect (the
   backend reports a conflict when the device now points elsewhere);
   `sftp/recoveredEdits` tells at launch which ones were kept at quit.
+  After every await in panel code, check that the device and directory are
+  still the ones asked for (`PanelSession.isConnectedTo`,
+  `DirectoryBrowser.isAt`) before applying the answer or a cleanup. An
+  operation on the listing runs through `DirectoryBrowser.applyInPlace`
+  (inside that class, `holdBusy`), never a bare `setBusy`; only
+  `panelConnection` sets busy itself.
 - `tabs/` — each tab keeps its `Grid` and sessions alive. `tabStrip`,
   `tabRename`: strip buttons and inline rename.
 - `profiles/` — saved workspaces.

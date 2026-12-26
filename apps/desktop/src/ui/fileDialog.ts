@@ -1,6 +1,6 @@
 /**
  * Thin, typed wrappers over the Tauri dialog plugin's native `save`/`open`
- * pickers, scoped to the app's JSON import/export flows (SPEC §7). The path the
+ * pickers, scoped to the app's JSON import/export flows. The path the
  * user picks is handed straight to a backend command (`export_*`/`import_*`)
  * which does the actual file I/O — the frontend never reads or writes the file
  * itself. Both helpers resolve `null` when the user cancels the dialog.

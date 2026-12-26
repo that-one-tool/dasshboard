@@ -1,5 +1,5 @@
 /**
- * Profile sidebar (SPEC §7, Phase 4): the saved-workspace list (Load / open in
+ * Profile sidebar: the saved-workspace list (Load / open in
  * new tabs / rename / delete / set-default) with a dirty-state dot and Save /
  * Save As. A profile holds one or more tabs; its open tabs are the tabs linked
  * to it, in strip order (its "group"). Thin DOM glue over the profile IPC
@@ -45,7 +45,7 @@ import { t, tp } from "../i18n";
 import { getErrorMessage } from "../ui/errorMessage";
 
 /**
- * Bridge to the tabbed workspace (Tabs, Phase 2). The "loaded profile" is not
+ * Bridge to the tabbed workspace. The "loaded profile" is not
  * ProfileManager state — it lives on each tab as its `linkedProfileId`, so
  * switching tabs switches which profile the list highlights. ProfileManager
  * reads/writes it through this bridge and resolves the actual `Profile` from
@@ -90,7 +90,7 @@ export interface ProfileManagerOptions {
    * a load (including the start profile), a save / save-as / rename, or
    * deleting the active tab's profile (→ `null`). Wired to persist the id as
    * the "last-used profile" so the next start can reload it when no default
-   * profile is set (SPEC §7). Not fired on a tab switch, a restored start, or a
+   * profile is set. Not fired on a tab switch, a restored start, or a
    * profile another instance deleted: each persist rewrites settings.json, and
    * every other running instance reloads all its config on that.
    */
@@ -108,7 +108,7 @@ export class ProfileManager {
    * {@link adoptV1TabNames}). */
   private migratedFromV1 = false;
   /**
-   * Re-entrancy guard for Load / Save / Save As / Rename (F12, same class as
+   * Re-entrancy guard for Load / Save / Save As / Rename (same class as
    * the `Grid.transitioning` guard): each opens a dialog/persists across an
    * `await`, so a double-click could otherwise stack two prompts and create
    * two profiles from one intended save, or open a profile's tabs twice.
@@ -128,13 +128,13 @@ export class ProfileManager {
 
   /**
    * Loads profiles and (unless `loadStart` is false) picks the profile to open
-   * on start (SPEC §7): the default profile if one is set, otherwise the
+   * on start: the default profile if one is set, otherwise the
    * last-used profile (`lastProfileId`, from settings) when it still exists.
    * When neither applies nothing is loaded and the initial 1x1 empty grid
    * stands. `onProfileChange` fires only when a start profile is loaded.
    *
-   * `loadStart` is false when the tab set was restored from `workspace_state`
-   * (Tabs, Phase 3): the active tab already carries its own layout + link, so
+   * `loadStart` is false when the tab set was restored from `workspace_state`:
+   * the active tab already carries its own layout + link, so
    * loading the default/last profile over it would clobber the restore. The
    * `lastProfileId` migration still runs (loadStart true) on the first launch
    * before any workspace state exists.

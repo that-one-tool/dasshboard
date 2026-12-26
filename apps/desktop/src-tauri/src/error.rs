@@ -1,9 +1,8 @@
-//! `AppError` — the error type returned by every Tauri command (SPEC.md §5).
+//! `AppError` — the error type returned by every Tauri command.
 //!
-//! Wire shape is `{ code, message }`. `code` is one of the fixed strings
-//! listed in SPEC.md §5: `NotFound`, `Io`, `Keyring`, `Validation` (Phase 1)
-//! plus `SshAuth`, `SshConnect`, `SshChannel`, `HostKeyRejected` (Phase 2's
-//! SSH session layer).
+//! Wire shape is `{ code, message }`. `code` is one of a set of fixed strings,
+//! among them `NotFound`, `Io`, `Keyring`, `Validation`, plus `SshAuth`,
+//! `SshConnect`, `SshChannel`, `HostKeyRejected` (the SSH session layer).
 //!
 //! Never construct a variant with secret material in its message — the
 //! message crosses IPC to the frontend verbatim. In particular, SSH error
@@ -34,11 +33,11 @@ pub enum AppError {
     #[error("{0}")]
     SshChannel(String),
     /// The user rejected the presented host key, the trust prompt timed out,
-    /// or the prompt was dismissed (SPEC.md §6).
+    /// or the prompt was dismissed.
     #[error("{0}")]
     HostKeyRejected(String),
     /// A tunnel's local listener could not be bound — the local port is already
-    /// in use, or binding it was refused (SPEC tunnels §5).
+    /// in use, or binding it was refused.
     #[error("{0}")]
     TunnelBind(String),
     /// An SFTP operation failed — the subsystem could not be opened, or a
@@ -58,7 +57,7 @@ pub enum AppError {
 }
 
 impl AppError {
-    /// The wire `code` (SPEC.md §5), one per variant.
+    /// The wire `code`, one per variant.
     pub fn code(&self) -> &'static str {
         match self {
             AppError::NotFound(_) => "NotFound",
@@ -77,7 +76,7 @@ impl AppError {
     }
 }
 
-/// Serializes as `{ "code": "...", "message": "..." }` per SPEC.md §5. This
+/// Serializes as `{ "code": "...", "message": "..." }`. This
 /// is a hand-rolled impl (rather than `#[derive(Serialize)]` on the enum)
 /// because the wire shape is a fixed two-field object regardless of variant,
 /// not an internally/externally tagged enum.

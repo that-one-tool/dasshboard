@@ -5,7 +5,7 @@ import { warnThrottled } from "./frontendLog";
 import { invokeChecked, markLocalConfigWrite } from "./invoke";
 
 /* ============================================================================
- * SSH session types & commands (SPEC section 5–6, Phase 2)
+ * SSH session types & commands
  * ============================================================================ */
 
 export type SessionStatus =
@@ -18,7 +18,7 @@ export type SessionStatus =
   | "exited"
   | "error";
 
-/** Payload of the `session_status` event (SPEC §5). */
+/** Payload of the `session_status` event. */
 export interface SessionStatusEvent {
   sessionId: string;
   status: SessionStatus;
@@ -52,7 +52,7 @@ export interface AuthPromptField {
   echo: boolean;
 }
 
-/** Payload of the `host_key_prompt` event (SPEC §5–6). */
+/** Payload of the `host_key_prompt` event. */
 export interface HostKeyPromptEvent {
   promptId: string;
   host: string;
@@ -67,7 +67,7 @@ export interface HostKeyPromptEvent {
 }
 
 /**
- * Opens a live SSH shell session (SPEC §5). Returns the new `sessionId`; its
+ * Opens a live SSH shell session. Returns the new `sessionId`; its
  * output is read with `readOutput`.
  */
 export async function connect(
@@ -130,7 +130,7 @@ function asBuffer(reply: ArrayBuffer | number[]): ArrayBuffer {
   return reply instanceof ArrayBuffer ? reply : Uint8Array.from(reply).buffer;
 }
 
-/** Sends keystrokes to a session (SPEC §5). */
+/** Sends keystrokes to a session. */
 export async function writeStdin(
   sessionId: string,
   data: string,
@@ -144,7 +144,7 @@ export async function writeStdinBinary(sessionId: string, data: string): Promise
   await warnIfSlow("write_stdin", sessionId, invokeChecked<void>("write_stdin", { sessionId, data, binary: true }));
 }
 
-/** Resizes a session's PTY (SPEC §5). */
+/** Resizes a session's PTY. */
 export async function resizePty(
   sessionId: string,
   cols: number,
@@ -153,12 +153,12 @@ export async function resizePty(
   await invokeChecked<void>("resize_pty", { sessionId, cols, rows });
 }
 
-/** Gracefully disconnects a session (SPEC §5). Idempotent. */
+/** Gracefully disconnects a session. Idempotent. */
 export async function disconnect(sessionId: string): Promise<void> {
   await invokeChecked<void>("disconnect", { sessionId });
 }
 
-/** Resolves a pending host-key trust prompt (SPEC §5). */
+/** Resolves a pending host-key trust prompt. */
 export async function respondHostKey(
   promptId: string,
   accept: boolean,
@@ -183,7 +183,7 @@ export async function markAuthPromptShown(promptId: string): Promise<void> {
   await invokeChecked<void>("auth_prompt_shown", { promptId });
 }
 
-/** Connect + authenticate + close, no shell (SPEC §5), with the device as
+/** Connect + authenticate + close, no shell, with the device as
  * edited (saved or not). No `secret` falls back to the stored one. */
 export async function testConnection(device: Device, secret?: string): Promise<void> {
   await invokeChecked<void>("test_connection", secret === undefined ? { device } : { device, secret });

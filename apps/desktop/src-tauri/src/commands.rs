@@ -1,4 +1,4 @@
-//! Tauri commands, one module per domain (SPEC.md §5). A command with logic of
+//! Tauri commands, one module per domain. A command with logic of
 //! its own wraps an `*_impl` function taking `&AppState` directly, which is
 //! what the tests exercise, since constructing a real `tauri::State` outside a
 //! running app isn't possible.

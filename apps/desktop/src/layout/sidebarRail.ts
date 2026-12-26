@@ -2,7 +2,7 @@
  * The collapsible left menu. « (alone in a top row of the menu, right where »
  * sits on the bar) folds it into a thin bar holding » and two count chips — connected devices and
  * running port forwards; » or a chip unfolds it, and Ctrl+Shift+B (Cmd+B on
- * macOS) toggles it. The collapsed state is per-window workspace state.
+ * macOS) toggles it. The collapsed state is workspace state.
  */
 
 import { onLocaleChange, t, tp } from "../i18n";

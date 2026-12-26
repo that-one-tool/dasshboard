@@ -9,7 +9,7 @@ use serde::Serialize;
 use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
-/// Payload of the `host_key_prompt` event (SPEC.md §5). `camelCase` on the
+/// Payload of the `host_key_prompt` event. `camelCase` on the
 /// wire. Carries no secret material.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

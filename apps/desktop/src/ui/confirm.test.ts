@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  *
- * Phase 6: the shared modal helpers unify the confirm/prompt dialogs that had
+ * The shared modal helpers unify the confirm/prompt dialogs that had
  * been copy-pasted across grid/profile/device code. These guard the keyboard
  * affordances that unification added uniformly — Enter accepts, Escape cancels —
  * plus the click paths, so a future edit can't silently drop them.

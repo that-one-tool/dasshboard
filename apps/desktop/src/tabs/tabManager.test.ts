@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  *
- * Unit tests for `TabManager` (Tabs milestone, Phase 1). The `Grid` collaborator
+ * Unit tests for `TabManager`. The `Grid` collaborator
  * is mocked with a lightweight fake that records the calls the tab lifecycle
  * depends on (`init`/`refit`/`focus`/`dispose`/`liveSessionCount`), so these
  * tests exercise tab creation, activation (show/hide + refit), closing (with the
@@ -510,7 +510,7 @@ describe("TabManager rename (double-click)", () => {
   });
 });
 
-describe("TabManager profile strip (Phase 2)", () => {
+describe("TabManager profile strip", () => {
   function badge(button: HTMLElement): HTMLElement {
     return button.querySelector<HTMLElement>(".tab-badge")!;
   }
@@ -590,7 +590,7 @@ describe("TabManager profile strip (Phase 2)", () => {
   });
 });
 
-describe("TabManager persistence (Phase 3)", () => {
+describe("TabManager persistence", () => {
   const savedGrid = { rows: 1, cols: 1, rowSizes: [1], colSizes: [1] };
 
   function state(): WorkspaceState {
@@ -689,7 +689,7 @@ describe("TabManager persistence (Phase 3)", () => {
   });
 });
 
-describe("TabManager review fixes (1-5)", () => {
+describe("TabManager profile unlinking, save flush and retranslation", () => {
   it("clearProfileLink unlinks every matching tab, not just the active one", async () => {
     const tm = makeManager();
     tm.setTabStateResolver((id) => ({ linked: id !== null, dirty: false }));

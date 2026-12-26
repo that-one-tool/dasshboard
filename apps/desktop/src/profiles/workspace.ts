@@ -1,5 +1,5 @@
 /**
- * Pure workspace ↔ profile logic (Phase 4): snapshotting the live grid into a
+ * Pure workspace ↔ profile logic: snapshotting the live grid into a
  * comparable shape, diffing it against a loaded profile for the dirty-state dot,
  * and the small load/teardown decisions. No DOM, no IPC — everything here is
  * unit-tested in `workspace.test.ts`, mirroring the `gridModel.ts`/`overlay.ts`
@@ -13,7 +13,7 @@ import { t, tp } from "../i18n";
 /**
  * A comparable snapshot of the live workspace: the grid shape/sizes plus the
  * per-pane device assignment in row-major order (`null` = empty pane). This is
- * exactly the information a profile tab persists (SPEC §4), minus its name.
+ * exactly the information a profile tab persists, minus its name.
  */
 export interface WorkspaceSnapshot {
   grid: GridModel;
@@ -24,8 +24,8 @@ export interface WorkspaceSnapshot {
  * Tolerance for comparing splitter size fractions. A deliberate splitter drag
  * moves a track by whole percent; this epsilon (0.01%) sits far below that but
  * above the sub-1e-6 float noise that a nudge-and-return can leave behind, so a
- * splitter dragged and put back does NOT read as dirty (a false-positive the
- * Phase 4 review specifically probes), while any real resize does.
+ * splitter dragged and put back does NOT read as dirty (a false-positive),
+ * while any real resize does.
  */
 export const SIZE_EPSILON = 1e-4;
 
@@ -122,7 +122,7 @@ export function withFirstTabName(profile: Profile, name: string): Profile {
 }
 
 /**
- * Load flow (SPEC §7): tearing down the current workspace to load a profile
+ * Load flow: tearing down the current workspace to load a profile
  * needs a confirmation only when at least one pane has a live session.
  */
 export function shouldConfirmTeardown(liveSessionCount: number): boolean {

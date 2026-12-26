@@ -31,8 +31,8 @@ beforeEach(() => {
 });
 
 /**
- * F5: `saveDevice`'s tri-state `secret` handling is the exact wire-shape
- * mistake AGENTS.md's "must mirror the Rust serde struct" rule exists to
+ * `saveDevice`'s tri-state `secret` handling is the exact wire-shape mistake
+ * that the rule "payload types must equal the Rust `serde` struct" exists to
  * catch. `save_device`'s Rust signature is `secret: Option<String>`
  * (`src-tauri/src/commands/devices.rs`) — serde treats a missing key on an
  * `Option<T>` field as `None`, so the payload must OMIT the key entirely for

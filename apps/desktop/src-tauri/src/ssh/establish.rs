@@ -36,7 +36,7 @@ fn map_connect_err(err: russh::Error) -> AppError {
 /// session task and `test_connection`. `connect_timeout` bounds only reaching
 /// the host, per address (TCP connect); the subsequent handshake may legitimately block on
 /// the host-key prompt, which has its own cap inside the handler. Callers
-/// needing an overall bound on the whole flow (B3) should go through
+/// needing an overall bound on the whole flow should go through
 /// [`establish_with_deadline`] instead of calling this directly.
 async fn establish(
     host: &str,
@@ -209,7 +209,7 @@ fn keyboard_interactive_error(err: russh::Error) -> AppError {
 
 /// Run [`establish`] within `deadline`, which covers the ENTIRE
 /// handshake+auth flow — not just the TCP connect `establish` already bounds
-/// internally (B3) — minus the time the user spends on a prompt. A host that
+/// internally — minus the time the user spends on a prompt. A host that
 /// accepts TCP but never speaks SSH, or stalls mid-auth, is always bounded.
 async fn establish_with_deadline(
     host: &str,

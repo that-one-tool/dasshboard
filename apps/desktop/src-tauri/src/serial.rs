@@ -3,7 +3,7 @@
 //! bytes both ways until EOF, an error or a disconnect; it keeps reading while
 //! a write is stalled (flow control).
 //!
-//! ## Testability without hardware (the reviewer's focus)
+//! ## Testability without hardware
 //!
 //! The byte pump [`run_pump`] is generic over any `AsyncRead + AsyncWrite`
 //! stream, so tests drive it with an in-memory `tokio::io::duplex()` pair — no
@@ -358,7 +358,7 @@ mod tests {
         pump.await.unwrap().unwrap();
     }
 
-    /// B3: under flow control a write can wait forever on a device that never
+    /// Under flow control a write can wait forever on a device that never
     /// signals ready; a disconnect must still end the session.
     #[tokio::test]
     async fn pump_stops_on_disconnect_during_a_stalled_write() {

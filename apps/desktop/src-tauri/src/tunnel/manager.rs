@@ -19,7 +19,7 @@ use crate::ssh::prompts::ConnectPrompter;
 
 /// Control-channel bound. A tunnel's control channel carries the occasional
 /// user-driven forward add/remove and a final `Stop`; the bound just keeps it
-/// from being unbounded (a standing review concern), mirroring `session.rs`.
+/// from being unbounded, mirroring `session.rs`.
 const CONTROL_CHANNEL_CAPACITY: usize = 8;
 
 /// The manager's per-tunnel handle: the control `Sender`, the owning device id

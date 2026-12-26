@@ -1,6 +1,6 @@
 /**
- * Shared promise-based modal helpers, reusing the app's `.dialog` styling
- * (Phase 6 consistency pass). Before this, four near-identical copies of these
+ * Shared promise-based modal helpers, reusing the app's `.dialog` styling.
+ * Before this, four near-identical copies of these
  * dialogs had accreted across phases — a `confirm` in `grid.ts`, another in
  * `profileManager.ts`, a `prompt` in `profileManager.ts`, and a raw native
  * `window.confirm()` in `deviceManager.ts`. They are now unified here so every

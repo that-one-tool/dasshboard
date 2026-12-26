@@ -1,4 +1,4 @@
-//! Per-device SFTP bookmarks (#5): saved remote directory paths the user can
+//! Per-device SFTP bookmarks: saved remote directory paths the user can
 //! jump back to from the Files panel. A tiny store keyed by device id → an
 //! ordered list of remote paths, persisted to `sftp_bookmarks.json` with the
 //! same atomic-write + corrupt-recovery pattern as the other stores.

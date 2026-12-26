@@ -1,5 +1,5 @@
 /**
- * Host-key trust dialog (SPEC §6/§7). Listens for `host_key_prompt` events
+ * Host-key trust dialog. Listens for `host_key_prompt` events
  * (raised by a live connect or by `test_connection`) and resolves each via
  * `respond_host_key`. A *changed* key gets a prominent MITM warning variant.
  *

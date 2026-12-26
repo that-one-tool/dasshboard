@@ -1,5 +1,5 @@
 /* ============================================================================
- * Settings dialog (Phase 5)
+ * Settings dialog
  * ============================================================================ */
 
 /* The main dialogs share one width, wider than the default: field hints wrap
@@ -142,7 +142,7 @@
 	outline-offset: 2px;
 }
 
-/* Auto-reconnect checkbox in the device editor (Phase 5) */
+/* Auto-reconnect checkbox in the device editor */
 .form-group-checkbox label {
 	display: flex;
 	align-items: center;

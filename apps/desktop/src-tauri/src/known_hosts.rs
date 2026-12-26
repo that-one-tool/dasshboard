@@ -1,7 +1,7 @@
-//! `KnownHostsStore` (SPEC.md §4/§6): a trust-on-first-use (TOFU) record of
+//! `KnownHostsStore`: a trust-on-first-use (TOFU) record of
 //! server host keys, persisted to `known_hosts.json`.
 //!
-//! On-disk shape (SPEC.md §4):
+//! On-disk shape:
 //! ```jsonc
 //! { "version": 1, "hosts": { "192.168.1.10:22": { "keyType": "ssh-ed25519", "fingerprint": "SHA256:..." } } }
 //! ```

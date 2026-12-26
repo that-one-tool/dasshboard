@@ -3,11 +3,11 @@
  *
  * DOM-level regression tests for the device editor dialog.
  *
- * Guards the Phase 1 Blocking finding: a secret typed for one device and then
- * cancelled must NOT survive in `#device-secret`/`#device-passphrase` into the
- * next dialog opening, where it could be silently saved against a different
- * device (SPEC §7 "never pre-filled when editing"; SPEC §8 no cross-device
- * secret leak). These tests drive the real `DeviceManagerImpl` through the
+ * Guards that a secret typed for one device and then cancelled does NOT
+ * survive in `#device-secret`/`#device-passphrase` into the next dialog
+ * opening, where it could be silently saved against a different device
+ * ("never pre-filled when editing"; no cross-device secret leak). These tests
+ * drive the real `DeviceManagerImpl` through the
  * exact open-A → type → cancel → open-other sequence and assert the secret
  * inputs are empty on every subsequent open.
  */
@@ -345,13 +345,13 @@ describe("serial device editor", () => {
 });
 
 /**
- * Phase 6: device delete now goes through the shared in-app modal
+ * Device delete now goes through the shared in-app modal
  * (`src/ui/confirm.ts`) instead of the native blocking `window.confirm()`.
  * These guard that the modal is used, that it shows the raw device name (no
  * literal HTML entities the way a native confirm rendered `escapeHtml` output),
  * and that delete only fires on an explicit confirm.
  */
-describe("device delete confirmation (Phase 6)", () => {
+describe("device delete confirmation", () => {
   const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
   const withAmp: Device = {
@@ -727,13 +727,13 @@ describe("device editor Test connection", () => {
 });
 
 /**
- * F10 regression: a save failure used to route through `displayFieldErrors`
+ * Regression: a save failure used to route through `displayFieldErrors`
  * with `field: "general"`, which maps to a `#device-general` selector that
  * does not exist anywhere in the dialog markup — a silent no-op. The fix
  * drops that dead call; the error must still reach the user, but only via
  * `onError` (the toast), never via a field error node.
  */
-describe("device save failure (F10)", () => {
+describe("device save failure", () => {
   const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
   beforeEach(() => {
@@ -769,7 +769,7 @@ describe("device save failure (F10)", () => {
 });
 
 /**
- * Feature #2: the ProxyJump dropdown lists the other SSH devices as jump-host
+ * The ProxyJump dropdown lists the other SSH devices as jump-host
  * candidates (never the device being edited, never a serial device), and the
  * selection round-trips through save.
  */
@@ -841,7 +841,7 @@ describe("ProxyJump editor", () => {
 });
 
 /**
- * Feature #3: the sidebar search box filters the list, and devices are grouped
+ * The sidebar search box filters the list, and devices are grouped
  * under their first tag (untagged last) in collapsible sections. The section
  * header is the only place a tag shows (no per-row chips).
  */

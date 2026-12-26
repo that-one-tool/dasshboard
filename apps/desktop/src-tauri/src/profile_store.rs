@@ -1,12 +1,11 @@
-//! `ProfileStore` (SPEC.md §4): loads/saves `profiles.json` with atomic
+//! `ProfileStore`: loads/saves `profiles.json` with atomic
 //! writes, recovering rather than crashing on a missing or corrupt file.
 //! Mirrors `DeviceStore` (see `store.rs`) closely — same load/backup/persist
 //! shape — plus the profile-specific `defaultProfileId` bookkeeping and the
-//! device-deletion referential-cleanup method used by `delete_device`
-//! (PLAN.md Phase 4 task 4).
+//! device-deletion referential-cleanup method used by `delete_device`.
 //!
 //! Takes a directory path injected by the caller (not a hardcoded app dir)
-//! so tests can point it at a temp dir (SPEC.md §10).
+//! so tests can point it at a temp dir.
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +22,7 @@ const PROFILES_FILE: &str = "profiles.json";
 /// `panes`) still load, as a single tab (see `Profile`'s deserializer).
 const CURRENT_VERSION: u32 = 2;
 
-/// On-disk shape of `profiles.json` (SPEC.md §4).
+/// On-disk shape of `profiles.json`.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProfilesFile {
@@ -32,7 +31,7 @@ struct ProfilesFile {
     profiles: Vec<Profile>,
 }
 
-/// Return shape of `list_profiles` (SPEC.md §5): `{ defaultProfileId, profiles }`.
+/// Return shape of `list_profiles`: `{ defaultProfileId, profiles }`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileList {
@@ -111,7 +110,7 @@ impl ProfileStore {
         self.state.begin_loaded_write(PROFILES_FILE, reread)
     }
 
-    /// All profiles plus the current default id (SPEC.md §5 `list_profiles`).
+    /// All profiles plus the current default id (`list_profiles`).
     pub fn list(&self) -> ProfileList {
         self.state.read(|state| ProfileList {
             default_profile_id: state.default_profile_id.clone(),
@@ -153,7 +152,7 @@ impl ProfileStore {
 
     /// Removes the profile with the given id. Returns `AppError::NotFound` if
     /// no profile with that id exists. If the deleted profile was the
-    /// default, `defaultProfileId` is cleared to `null` (SPEC.md §5) so it
+    /// default, `defaultProfileId` is cleared to `null` so it
     /// never dangles.
     pub fn delete(&self, id: &str) -> Result<(), AppError> {
         let turn = self.begin_save()?;
@@ -207,7 +206,7 @@ impl ProfileStore {
         Ok(())
     }
 
-    /// Referential cleanup used by `delete_device` (PLAN.md Phase 4 task 4):
+    /// Referential cleanup used by `delete_device`:
     /// nulls out `panes[].deviceId` for every pane, in every tab of every
     /// profile, that references `device_id`. Only persists if something actually changed,
     /// so deleting a device that no profile references doesn't rewrite
@@ -464,7 +463,7 @@ mod tests {
         assert!(dir.path().join(PROFILES_FILE).exists());
     }
 
-    // -- B1: persist failure must not diverge memory from disk ------------
+    // -- persist failure must not diverge memory from disk ------------
 
     /// Forces the store's next `persist()` to fail (see the identical helper
     /// in `store.rs` for why a blocking file, not a permission bit, is used).
@@ -564,7 +563,7 @@ mod tests {
         assert_eq!(value["profiles"][0]["id"], saved.id);
     }
 
-    // -- defaultProfileId invariants (PLAN.md Phase 4 task 5) ---------------
+    // -- defaultProfileId invariants ---------------
 
     #[test]
     fn deleting_the_default_profile_clears_default_profile_id() {
@@ -635,7 +634,7 @@ mod tests {
         assert_eq!(reloaded.list().default_profile_id, Some(saved.id));
     }
 
-    // -- device-deletion referential cleanup (PLAN.md Phase 4 task 5) -------
+    // -- device-deletion referential cleanup -------
 
     #[test]
     fn clear_device_nulls_matching_panes_across_profiles() {

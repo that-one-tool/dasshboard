@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  *
- * Unit tests for `SettingsController` (F6 — previously no colocated test).
+ * Unit tests for `SettingsController` (previously no colocated test).
  * `../ipc` is mocked; terminal appearance reaches the listener registered
  * with `onTerminalSettingsChange` (in the app, `main.ts` fans it across every
  * tab's grid), so the tests register a plain spy.

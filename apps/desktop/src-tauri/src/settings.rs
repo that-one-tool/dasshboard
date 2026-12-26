@@ -1,4 +1,4 @@
-//! App settings (`settings.json`, SPEC.md §4, Phase 5): terminal appearance
+//! App settings (`settings.json`): terminal appearance
 //! (font size/family, dark/light theme) applied live to all terminals, plus the
 //! id of the last-used profile, reloaded on start when no default profile is
 //! set. Holds no secrets. Loads/saves with atomic writes and recovers from a
@@ -63,7 +63,7 @@ pub enum TerminalTheme {
     Light,
 }
 
-/// Terminal appearance settings, applied live to every terminal (SPEC.md §7).
+/// Terminal appearance settings, applied live to every terminal.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalSettings {
@@ -80,8 +80,8 @@ fn default_scrollback() -> u32 {
     DEFAULT_SCROLLBACK
 }
 
-/// SSH keepalive settings, applied when a shell session or tunnel connects
-/// (SPEC.md §6). App-wide, not per-device. Serial and local-shell sessions
+/// SSH keepalive settings, applied when a shell session or tunnel connects.
+/// App-wide, not per-device. Serial and local-shell sessions
 /// ignore these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -154,7 +154,7 @@ impl Default for TerminalSettings {
     }
 }
 
-/// The whole `settings.json` payload (SPEC.md §4).
+/// The whole `settings.json` payload.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -163,7 +163,7 @@ pub struct Settings {
     #[serde(default)]
     pub terminal: TerminalSettings,
     /// The id of the most recently loaded profile, reloaded on start when no
-    /// default profile is set (SPEC.md §7). `None` until a profile has been
+    /// default profile is set. `None` until a profile has been
     /// loaded at least once (a referenced profile that no longer exists is
     /// simply ignored on start).
     #[serde(default)]
@@ -283,13 +283,13 @@ impl SettingsStore {
         )
     }
 
-    /// The current settings (SPEC.md §5 `get_settings`).
+    /// The current settings (`get_settings`).
     pub fn get(&self) -> Settings {
         self.settings.get()
     }
 
     /// Replace the settings wholesale, sanitizing first, and persist atomically
-    /// (SPEC.md §5 `save_settings`). Returns the stored (sanitized) settings.
+    /// (`save_settings`). Returns the stored (sanitized) settings.
     pub fn save(&self, settings: Settings) -> Result<Settings, AppError> {
         // Persist-then-commit (mirrors `DeviceStore::upsert`).
         let sanitized = settings.sanitized();
@@ -421,7 +421,7 @@ mod tests {
         assert_eq!(s.last_profile_id, None);
     }
 
-    // -- B1: persist failure must not diverge memory from disk ------------
+    // -- persist failure must not diverge memory from disk ------------
 
     #[test]
     fn save_leaves_memory_unchanged_when_persist_fails() {

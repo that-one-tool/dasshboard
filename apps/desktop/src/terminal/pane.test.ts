@@ -272,7 +272,7 @@ describe("TerminalPane native paste (Cmd+V / Edit → Paste)", () => {
     }
   });
 
-  // F5: WebView2 also fires a native paste for Ctrl+Shift+V unless the key's
+  // WebView2 also fires a native paste for Ctrl+Shift+V unless the key's
   // default is prevented, and that paste went through a second time.
   it("prevents the paste shortcut's default, so no native paste follows", async () => {
     const { root } = await connectedPane();
@@ -578,7 +578,7 @@ describe("TerminalPane connection: overlay, chip and buttons", () => {
 
 });
 
-describe("TerminalPane terminal settings (Phase 5)", () => {
+describe("TerminalPane terminal settings", () => {
   const start = (pane: TerminalPane) =>
     (pane as unknown as { startSession(): Promise<void> }).startSession();
   const terminalOf = (pane: TerminalPane) =>
@@ -1144,14 +1144,14 @@ describe("TerminalPane device list from the catalog", () => {
   });
 });
 
-describe("TerminalPane referential cleanup (Phase 4)", () => {
+describe("TerminalPane referential cleanup", () => {
   beforeEach(() => {
     vi.mocked(listDevices).mockClear();
     vi.mocked(listDevices).mockResolvedValue([h.device]);
     document.body.innerHTML = '<div id="pane-root"></div>';
   });
 
-  // Guards the Phase 4 Blocking finding: a deleted device's id must not survive
+  // A deleted device's id must not survive
   // in the pane's saved-state, else the next Save re-persists a dangling
   // reference the backend just cleaned up. FAILS if a catalog change doesn't
   // clear `deviceId` when the assigned device leaves the list.
@@ -1180,7 +1180,7 @@ describe("TerminalPane referential cleanup (Phase 4)", () => {
     expect(pane.getDeviceId()).toBeNull();
   });
 
-  // Guards F2: deleting the device behind an *actively connected* pane used to
+  // Deleting the device behind an *actively connected* pane used to
   // only call hideOverlay() (forcing an idle dot) while leaving `connected`/
   // `sessionId` set — the pane then lied about being idle while a real backend
   // SSH session was still open. FAILS if the live session isn't force-torn-down

@@ -1,4 +1,4 @@
-//! The `Profile` model (SPEC.md §4) and its validation rules: a saved
+//! The `Profile` model and its validation rules: a saved
 //! workspace made of one or more tabs, each a grid shape + per-pane device
 //! assignment. Profiles hold only device *ids*, never credentials, so there is
 //! no secret-hygiene surface here (unlike `Device`).
@@ -13,9 +13,9 @@ use crate::error::AppError;
 pub struct Grid {
     pub rows: u32,
     pub cols: u32,
-    /// Fractions, sum ≈ 1, one per row (SPEC.md §4).
+    /// Fractions, sum ≈ 1, one per row.
     pub row_sizes: Vec<f64>,
-    /// Fractions, sum ≈ 1, one per column (SPEC.md §4).
+    /// Fractions, sum ≈ 1, one per column.
     pub col_sizes: Vec<f64>,
 }
 
@@ -36,7 +36,7 @@ pub struct ProfileTab {
     pub panes: Vec<Pane>,
 }
 
-/// A saved workspace: an ordered, non-empty list of tabs (SPEC.md §4).
+/// A saved workspace: an ordered, non-empty list of tabs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "ProfileWire", into = "ProfileWire")]
 pub struct Profile {
@@ -105,7 +105,7 @@ impl From<Profile> for ProfileWire {
 }
 
 impl Profile {
-    /// Validation rules (mirrors `Device::validate`, PLAN.md Phase 4 task 1):
+    /// Validation rules (mirrors `Device::validate`):
     /// non-empty name, at least one tab, and every tab internally consistent
     /// (see [`ProfileTab::validate`]). Keeps `profiles.json` internally
     /// consistent so the frontend never has to defend against a malformed
@@ -235,7 +235,7 @@ mod tests {
         ));
     }
 
-    /// Asserts the exact JSON shape against SPEC.md §4's literal example, plus
+    /// Asserts the exact JSON shape against a literal example, plus
     /// the first tab repeated as the legacy top-level `grid` + `panes`.
     #[test]
     fn wire_format_matches_spec_example() {

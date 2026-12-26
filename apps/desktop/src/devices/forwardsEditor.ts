@@ -1,6 +1,6 @@
 /**
- * The "Port forwarding" editor embedded in the SSH device dialog (SPEC tunnels
- * §6). Renders a dynamic list of forward rows into a host container and reads
+ * The "Port forwarding" editor embedded in the SSH device dialog. Renders a
+ * dynamic list of forward rows into a host container and reads
  * them back on save. Kept as a small self-contained controller so the device
  * dialog stays thin glue; validation reuses the pure `forwardValidation` rules.
  *

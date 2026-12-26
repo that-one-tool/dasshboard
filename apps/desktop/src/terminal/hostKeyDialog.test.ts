@@ -1,8 +1,8 @@
 /**
  * @vitest-environment happy-dom
  *
- * DOM-level regression tests for the security-relevant host-key trust dialog
- * (F6). Covers the queue (`queue.push`/`showNext`), the Escape-rejects-by-
+ * DOM-level regression tests for the security-relevant host-key trust dialog.
+ * Covers the queue (`queue.push`/`showNext`), the Escape-rejects-by-
  * default safe fallback, and the danger-styling toggle for a *changed* key
  * (possible MITM) versus a first-contact (TOFU) key.
  *

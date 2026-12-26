@@ -24,7 +24,7 @@ fn set_default_profile_impl(state: &AppState, profile_id: Option<String>) -> Res
     state.profile_store.set_default(profile_id)
 }
 
-/// All saved layouts plus the current default id (SPEC.md §5). Profiles hold
+/// All saved layouts plus the current default id. Profiles hold
 /// only device ids, never secrets.
 #[tauri::command]
 pub fn list_profiles(state: State<'_, AppState>) -> Result<ProfileList, AppError> {
@@ -40,7 +40,7 @@ pub async fn save_profile(app: AppHandle, profile: Profile) -> Result<Profile, A
     .await
 }
 
-/// Deletes a profile; clears `defaultProfileId` if it pointed at it (SPEC.md §5).
+/// Deletes a profile; clears `defaultProfileId` if it pointed at it.
 #[tauri::command]
 pub async fn delete_profile(app: AppHandle, profile_id: String) -> Result<(), AppError> {
     run_with_state(app, move |state: &AppState| {
@@ -49,7 +49,7 @@ pub async fn delete_profile(app: AppHandle, profile_id: String) -> Result<(), Ap
     .await
 }
 
-/// Sets or clears (`null`) the default profile loaded on app start (SPEC.md §5).
+/// Sets or clears (`null`) the default profile loaded on app start.
 #[tauri::command]
 pub async fn set_default_profile(
     app: AppHandle,
@@ -79,7 +79,7 @@ mod tests {
         assert_eq!(listed.profiles.len(), 1);
         assert_eq!(listed.default_profile_id, Some(saved.id.clone()));
 
-        // Deleting the default profile clears the default (SPEC §5).
+        // Deleting the default profile clears the default.
         delete_profile_impl(&state, &saved.id).unwrap();
         let after = list_profiles_impl(&state);
         assert!(after.profiles.is_empty());

@@ -1,4 +1,4 @@
-//! The overall connect deadline (B3), stopped while the user answers a
+//! The overall connect deadline, stopped while the user answers a
 //! prompt: a host that stalls is cut off, a user still typing a code is not
 //! (each prompt has its own timeout).
 

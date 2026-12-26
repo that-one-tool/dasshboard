@@ -1,9 +1,9 @@
 /**
  * @vitest-environment happy-dom
  *
- * DOM-lifecycle regression tests for the multi-pane `Grid` (Phase 3). These
- * cover the phase's stated focus — "listener/observer cleanup when panes are
- * destroyed" — which previously had no automated coverage:
+ * DOM-lifecycle regression tests for the multi-pane `Grid`. These cover
+ * "listener/observer cleanup when panes are destroyed", which previously had
+ * no automated coverage:
  *
  *   1. A grid shrink disposes every dropped pane and leaves no orphaned
  *      `.grid-cell` DOM nodes.
@@ -306,7 +306,7 @@ describe("Grid command targets", () => {
   });
 });
 
-describe("Grid splitter drag DOM churn (F4)", () => {
+describe("Grid splitter drag DOM churn", () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="pane-root"></div>';
   });
@@ -322,7 +322,7 @@ describe("Grid splitter drag DOM churn (F4)", () => {
     return grid as unknown as DragInternals;
   }
 
-  // Guards F4: `applyDrag` (the rAF drag callback) used to call `applyLayout()`,
+  // `applyDrag` (the rAF drag callback) used to call `applyLayout()`,
   // which removed and recreated every `.grid-splitter` node — including the one
   // being dragged — on every frame. FAILS (splitter identities change) if a
   // drag tick with an unchanged track count goes back to a full rebuild instead
@@ -376,7 +376,7 @@ describe("Grid splitter drag DOM churn (F4)", () => {
   });
 });
 
-describe("Grid profiles (Phase 4)", () => {
+describe("Grid profiles", () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="pane-root"></div>';
     connectMock.mockReset();

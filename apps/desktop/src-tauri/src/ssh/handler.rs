@@ -41,8 +41,7 @@ const MAX_X11_CHANNELS: usize = 32;
 /// `pub(crate)` so the tunnel and SFTP layers (`tunnel/`, `sftp/`) can
 /// reuse the exact same host-key-TOFU handshake path via
 /// [`establish_target`](super::establish::establish_target),
-/// rather than duplicating it — the shared-connect-path reuse called out in
-/// SPEC §2.
+/// rather than duplicating it.
 pub(crate) struct SshHandler {
     prompter: Arc<dyn ConnectPrompter>,
     known_hosts: Arc<KnownHostsStore>,
@@ -263,7 +262,7 @@ impl SshHandler {
             decision = timeout(self.prompt_timeout, rx) => match decision {
                 Ok(Ok(accept)) => accept,
                 Ok(Err(_)) => false, // sender dropped => treat as reject
-                Err(_) => false,     // timed out => reject (SPEC §6)
+                Err(_) => false,     // timed out => reject
             },
             // The session was abandoned mid-prompt => reject.
             _ = owner_gone.changed() => false,

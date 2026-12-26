@@ -55,7 +55,7 @@ export interface DeviceFormValues {
 }
 
 /**
- * Validates a device's fields according to backend rules (SPEC section 4).
+ * Validates a device's fields according to backend rules.
  * Returns an array of validation errors; empty means valid.
  *
  * Common: `name` non-empty. SSH: `host`/`username` non-empty, `port` an integer

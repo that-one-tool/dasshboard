@@ -1,5 +1,5 @@
-//! Import/export of devices and profiles as self-describing JSON files
-//! (PLAN-import-export.md). The frontend obtains a path from the native
+//! Import/export of devices and profiles as self-describing JSON files.
+//! The frontend obtains a path from the native
 //! dialog plugin; the `pub(crate)` `*_impl(&AppState, &Path)` functions here do
 //! the actual file read/write and are what the `#[tauri::command]` wrappers in
 //! `commands/transfer.rs` call. The JSON shaping is factored into pure (no-disk) helpers

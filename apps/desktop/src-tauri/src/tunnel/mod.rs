@@ -1,5 +1,5 @@
-//! SSH port-forwarding (`ssh -L` / `ssh -D` / `ssh -R`) — the tunnel analogue of `session.rs`
-//! (SPEC tunnels §2). A [`TunnelManager`] owns a `HashMap<TunnelId, TunnelHandle>`,
+//! SSH port-forwarding (`ssh -L` / `ssh -D` / `ssh -R`) — the tunnel analogue of `session.rs`.
+//! A [`TunnelManager`] owns a `HashMap<TunnelId, TunnelHandle>`,
 //! one `tokio` task per live tunnel, and reuses `ssh`'s connect + auth +
 //! host-key-TOFU path verbatim, jump host included (`SshConnector::connect`). It
 //! diverges only *after* authentication: instead of requesting a PTY + shell,
@@ -94,7 +94,7 @@ pub struct ForwardStatus {
     pub remote_port: u16,
     /// Whether the local listener bound successfully. A `false` here means this
     /// one forward's local port was unavailable; the rest of the tunnel still
-    /// runs (SPEC tunnels §2).
+    /// runs.
     pub bound: bool,
 }
 

@@ -4,7 +4,7 @@
 //! `curl --socks5-hostname`, ...) only long enough to learn where it wants to
 //! go; `tunnel/` then opens a `direct-tcpip` channel to that target and
 //! reports the outcome with [`reply`]. Supports SOCKS5 (no-auth only — the
-//! listener is loopback-bound, SPEC §8), SOCKS4 and SOCKS4a, `CONNECT` only.
+//! listener is loopback-bound), SOCKS4 and SOCKS4a, `CONNECT` only.
 //! A domain name is passed through unresolved, so the SSH server does the DNS
 //! lookup (no local DNS leak).
 //!
