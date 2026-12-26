@@ -2,7 +2,7 @@
 
 use russh_sftp::protocol::{OpenFlags, StatusCode};
 
-use super::{norm, MemFs};
+use crate::support::{norm, MemFs};
 
 /// The path to read or write. Writing creates or truncates the file, and is
 /// refused for a file whose permissions let nobody write it.

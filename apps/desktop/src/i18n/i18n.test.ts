@@ -11,6 +11,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { en } from "./en";
+import { app as enApp } from "./en/app";
+import { sidebar as enSidebar } from "./en/sidebar";
+import { files as enFiles } from "./en/files";
 import { fr } from "./fr";
 import { es } from "./es";
 import { de } from "./de";
@@ -38,6 +41,11 @@ afterEach(() => {
 
 describe("translation tables", () => {
   const tables = { fr, es, de, it: italian, pt, zh, ja } as const;
+
+  it("puts no key in two parts of the English table", () => {
+    const partKeys = [enApp, enSidebar, enFiles].flatMap((part) => Object.keys(part));
+    expect(partKeys.length).toBe(Object.keys(en).length);
+  });
 
   for (const [name, table] of Object.entries(tables)) {
     it(`${name} defines every English key (no missing translations)`, () => {

@@ -64,8 +64,8 @@ pub mod tunnel;
 pub mod x11;
 
 // The in-process SSH/SFTP integration tests live in `tests/` (a separate
-// crate), driving the library through its public API — see `tests/ssh_it.rs`
-// and `tests/sftp_it.rs`.
+// crate), driving the library through its public API — see `tests/ssh_it/`
+// and `tests/sftp_it/`.
 
 use std::sync::Arc;
 

@@ -1,6 +1,11 @@
 //! Edits against a server that changed, or that holds a broken upload.
 
-use super::*;
+use dasshboard_lib::sftp::SftpManager;
+use dasshboard_lib::sftp_edit::{EditCheck, EditManager, EditUpload};
+
+use crate::support::{
+    connect, edit_fixture, manager_with_trust, noop_progress, open_edit, spawn_sftp_server,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn check_tells_unchanged_clean_and_conflict_apart() {
