@@ -5,7 +5,7 @@ name: check
 # cargo test (with a job-summary report), and clippy (-D warnings). Mirrors
 # `npm run check` (still the local gate), split into steps so each suite reports
 # its own status and the Rust results get a summary card alongside Vitest's.
-# A second job runs clippy and cargo test on macOS.
+# Two more jobs run clippy and cargo test on macOS and Windows.
 #
 # Called by both `ci.yml` (on every pull request) and `desktop-release.yml` (on push to
 # main, where its `release` output gates the release chain). Kept in one place so
@@ -44,6 +44,41 @@ jobs:
 
             - name: backend tests (cargo test)
               run: cargo test --no-fail-fast
+
+    # Windows-only code (cfg(windows) branches: ConPTY, agent named pipes, file
+    # locks) otherwise first compiles in the release matrix, and its tests never
+    # run. The steps are arranged so that one run shows as much as possible.
+    check-windows:
+        runs-on: windows-latest
+        timeout-minutes: 60
+        permissions:
+            contents: read
+        defaults:
+            run:
+                working-directory: apps/desktop/src-tauri
+        steps:
+            - uses: actions/checkout@v5
+
+            - name: install Rust stable
+              uses: actions-rust-lang/setup-rust-toolchain@v1
+              with:
+                  toolchain: stable
+                  components: clippy
+                  cache: true
+                  cache-workspaces: "apps/desktop/src-tauri -> target"
+
+            - name: build the backend tests
+              run: cargo test --no-run --no-fail-fast
+
+            # A test that hangs ends here instead of using up the job's time; the
+            # log names every test that ran for over 60 seconds.
+            - name: backend tests (cargo test)
+              timeout-minutes: 10
+              run: cargo test --no-fail-fast
+
+            - name: clippy (-D warnings)
+              if: ${{ !cancelled() }}
+              run: cargo clippy --all-targets --keep-going -- -D warnings
 
     check:
         runs-on: ubuntu-22.04
