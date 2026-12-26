@@ -1,6 +1,7 @@
 //! Single-file transfers: streamed to or from a local file in constant
 //! memory, or whole-file in memory for the integration tests.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use russh_sftp::client::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::manager::{SftpConn, SftpManager, TransferGuard};
-use super::{cancelled, sftp_err};
+use super::{cancelled, sftp_err, UploadFailure};
 use crate::error::AppError;
 
 /// Chunk size for streaming SFTP transfers (32 KiB). Only the network read/write
@@ -79,21 +80,23 @@ impl SftpManager {
             on_progress,
         )
         .await
+        .map_err(AppError::from)
     }
 
     /// Like [`upload_from_path`](Self::upload_from_path), but for writing an
     /// edited copy back over its original: the remote file is truncated in place
     /// (keeping its owner, mode and hard/symbolic links) and is **never deleted**
     /// on failure or cancel — at worst it is left incomplete until the next
-    /// upload. Returns the bytes uploaded.
+    /// upload. Returns the bytes uploaded; a failure says whether the remote
+    /// file may have changed.
     pub async fn overwrite_from_path(
         &self,
         device_id: &str,
         local_path: &Path,
         remote_path: &str,
         on_progress: &(dyn Fn(u64, u64) + Send + Sync),
-    ) -> Result<u64, AppError> {
-        let conn = self.conn_of(device_id)?;
+    ) -> Result<u64, UploadFailure> {
+        let conn = self.conn_of(device_id).map_err(UploadFailure::Untouched)?;
         let cancel = self.begin_transfer(device_id);
         let _guard = TransferGuard {
             manager: self,
@@ -111,24 +114,50 @@ impl SftpManager {
     }
 }
 
-/// The scratch path a download streams into before it is renamed onto the real
-/// target — the target name with `.part` appended, so it sits in the same
-/// directory (same filesystem ⇒ the finalizing rename is atomic and never
-/// crosses devices).
-fn partial_path(path: &Path) -> PathBuf {
-    let mut s = path.as_os_str().to_owned();
-    s.push(".part");
-    PathBuf::from(s)
+const MAX_NAME_BYTES: usize = 255;
+
+/// Create the scratch file a download streams into before it is renamed onto
+/// `target`: `<target name, maybe cut>.<8 hex digits>.part` in the same directory (same
+/// filesystem ⇒ the rename is atomic). Never takes over an existing file: a
+/// `.part` beside the target may be the user's own.
+async fn create_scratch(
+    target: &Path,
+    mut next_suffix: impl FnMut() -> u32,
+) -> std::io::Result<(PathBuf, tokio::fs::File)> {
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    loop {
+        let path = scratch_path(target, next_suffix());
+        match options.open(&path).await {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            opened => return opened.map(|file| (path, file)),
+        }
+    }
+}
+
+/// File systems limit a name to 255 bytes, so a long target name is cut short.
+fn scratch_path(target: &Path, suffix: u32) -> PathBuf {
+    let tail = format!(".{suffix:08x}.part");
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let mut end = name.len().min(MAX_NAME_BYTES - tail.len());
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    target.with_file_name(format!("{}{tail}", &name[..end]))
+}
+
+fn random_suffix() -> u32 {
+    uuid::Uuid::new_v4().as_fields().0
 }
 
 /// Stream one remote file to a local path, chunk by chunk, holding at most one
-/// [`TRANSFER_CHUNK`] in memory. **The bytes land in a sibling `.part` file and
-/// are renamed onto `local_path` only on full success**, so a failed or
-/// cancelled download never truncates — let alone deletes — an existing target
-/// (the user may have picked "overwrite" over a file they care about). On any
-/// failure the scratch file is removed and the real target is untouched. Returns
-/// the bytes written. Shared by the single-file download command and the
-/// recursive folder download (`tree`).
+/// [`TRANSFER_CHUNK`] in memory. **The bytes land in a new sibling scratch file
+/// (see [`create_scratch`]) and are renamed onto `local_path` only on full
+/// success**, so a failed or cancelled download never truncates — let alone
+/// deletes — an existing target (the user may have picked "overwrite" over a
+/// file they care about). On any failure the scratch file is removed and the
+/// real target is untouched. Returns the bytes written. Shared by the
+/// single-file download command and the recursive folder download (`tree`).
 pub(super) async fn download_to_file(
     conn: &Arc<SftpConn>,
     remote_path: &str,
@@ -136,32 +165,31 @@ pub(super) async fn download_to_file(
     cancel: &Arc<AtomicBool>,
     on_progress: &(dyn Fn(u64, u64) + Send + Sync),
 ) -> Result<u64, AppError> {
-    let tmp = partial_path(local_path);
+    // Resolve size + open the remote source BEFORE creating any local file, so a
+    // remote error (missing file, no permission) never touches the local side.
+    let (total, remote) = open_download(conn, remote_path).await?;
+    let (tmp, local) = create_scratch(local_path, random_suffix)
+        .await
+        .map_err(|e| AppError::Io(format!("could not create {}: {e}", local_path.display())))?;
+    let progress = Progress::new(cancel, on_progress, total);
     let outcome =
-        download_into_scratch(conn, remote_path, local_path, &tmp, cancel, on_progress).await;
+        download_into_scratch(remote, local, progress, remote_path, local_path, &tmp).await;
     if outcome.is_err() {
-        // Only ever the scratch file — never the real target.
+        // Only ever the scratch file this download created.
         let _ = tokio::fs::remove_file(&tmp).await;
     }
     outcome
 }
 
 async fn download_into_scratch(
-    conn: &Arc<SftpConn>,
+    mut remote: File,
+    mut local: tokio::fs::File,
+    mut progress: Progress<'_>,
     remote_path: &str,
     local_path: &Path,
     tmp: &Path,
-    cancel: &Arc<AtomicBool>,
-    on_progress: &(dyn Fn(u64, u64) + Send + Sync),
 ) -> Result<u64, AppError> {
     let disp = local_path.display().to_string();
-    // Resolve size + open the remote source BEFORE creating any local file, so a
-    // remote error (missing file, no permission) never touches the local side.
-    let (total, mut remote) = open_download(conn, remote_path).await?;
-    let mut local = tokio::fs::File::create(tmp)
-        .await
-        .map_err(|e| AppError::Io(format!("could not create {disp}: {e}")))?;
-    let mut progress = Progress::new(cancel, on_progress, total);
     let mut chunk = vec![0u8; TRANSFER_CHUNK];
     loop {
         if progress.is_cancelled() {
@@ -243,9 +271,10 @@ pub(super) async fn upload_from_file(
     partial: PartialUpload,
     cancel: &Arc<AtomicBool>,
     on_progress: &(dyn Fn(u64, u64) + Send + Sync),
-) -> Result<u64, AppError> {
+) -> Result<u64, UploadFailure> {
     // Open the LOCAL source first; if this fails the remote target is untouched.
-    let (total, mut local) = open_upload_source(local_path).await?;
+    let source = open_upload_source(local_path).await;
+    let (total, mut local) = source.map_err(UploadFailure::Untouched)?;
     let partial = keep_if_existing(conn, remote_path, partial).await;
     // From here on the remote file exists (created/truncated), so a later failure
     // cleans it up.
@@ -253,7 +282,7 @@ pub(super) async fn upload_from_file(
         .session
         .create(remote_path.to_string())
         .await
-        .map_err(|e| sftp_err(&upload_context(remote_path), e))?;
+        .map_err(|e| UploadFailure::from_create(&upload_context(remote_path), e))?;
     let mut progress = Progress::new(cancel, on_progress, total);
     let outcome = stream_upload(
         &mut local,
@@ -263,7 +292,9 @@ pub(super) async fn upload_from_file(
         remote_path,
     )
     .await;
-    finish_upload(conn, remote, remote_path, partial, outcome).await?;
+    finish_upload(conn, remote, remote_path, partial, outcome)
+        .await
+        .map_err(UploadFailure::MaybeWritten)?;
     Ok(progress.transferred)
 }
 
@@ -403,6 +434,35 @@ mod tests {
 
         assert_eq!(progress.transferred, 12);
         assert_eq!(*reports.lock().unwrap(), [(4, 10), (12, 12)]);
+    }
+
+    #[tokio::test]
+    async fn a_scratch_file_never_takes_over_a_taken_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("a.txt");
+        let taken = dir.path().join("a.txt.00000001.part");
+        std::fs::write(&taken, b"mine").unwrap();
+        let mut suffixes = [1, 0xab].into_iter();
+
+        let (path, _file) = create_scratch(&target, || suffixes.next().unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(path, dir.path().join("a.txt.000000ab.part"));
+        assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
+    }
+
+    #[tokio::test]
+    async fn a_scratch_file_fits_beside_the_longest_file_names() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a".repeat(255), "\u{65e5}".repeat(83)] {
+            let target = dir.path().join(&name);
+
+            let (path, _file) = create_scratch(&target, || 1).await.unwrap();
+
+            let scratch = path.file_name().unwrap().to_str().unwrap();
+            assert!(scratch.ends_with(".00000001.part"), "{scratch}");
+        }
     }
 
     #[test]

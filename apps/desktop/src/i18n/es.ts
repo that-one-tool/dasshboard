@@ -266,7 +266,7 @@ export const es: Messages = {
 	"devices.imported.one": "{count} dispositivo importado",
 	"devices.imported.other": "{count} dispositivos importados",
 	"devices.importRisks.title": "Revisar los ajustes importados",
-	"devices.importRisks.lead": "Algunos dispositivos de este archivo tienen ajustes que actúan en este equipo:",
+	"devices.importRisks.lead": "Algunos dispositivos de este archivo tienen ajustes que actúan en este equipo o ejecutan comandos en tus servidores:",
 	"devices.importRisks.advice": "Importa solo archivos de una fuente de confianza.",
 	"devices.importRisks.confirm": "Importar",
 	"devices.importRisks.more.one": "…y {count} dispositivo más",
@@ -280,6 +280,7 @@ export const es: Messages = {
 	"devices.importRisk.networkSerialPort": "puerto serie en un recurso de red",
 	"devices.importRisk.networkShellDir": "se inicia en una carpeta de red",
 	"devices.importRisk.replacesForwards": "reemplaza un dispositivo guardado, así que sus reenvíos pueden iniciarse como antes",
+	"devices.importRisk.serverSnippet": "escribe comandos en el shell del servidor al abrirse",
 	"devices.importRisk.trustedX11Forwarding": "reenvío X11 de confianza (el servidor puede leer tus pulsaciones y tu pantalla)",
 	"devices.importRisk.untrustedX11Forwarding": "reenvío X11 no confiable (el servidor puede abrir ventanas en tu pantalla)",
 	"devices.importedSsh.one": "{count} dispositivo importado desde la config SSH",
@@ -551,6 +552,11 @@ export const es: Messages = {
 	"sftp.edit.conflict.overwrite": "Sobrescribir la copia del servidor",
 	"sftp.edit.conflict.discard": "Descartar mis cambios",
 	"sftp.edit.conflict.later": "Ahora no",
+	"sftp.recovered.title": "Cambios sin subir",
+	"sftp.recovered.lead": "DaSSHboard se cerró antes de que estos archivos editados llegaran al servidor. Las copias permanecen en {folder} hasta que las elimines:",
+	"sftp.recovered.more.one": "…y {count} archivo más",
+	"sftp.recovered.more.other": "…y {count} archivos más",
+	"sftp.recovered.show": "Mostrar carpeta",
 
 	/* -- trusted hosts dialog ----------------------------------------------- */
 	"knownHosts.title": "Hosts de confianza",

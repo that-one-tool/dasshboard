@@ -11,8 +11,9 @@ import { isMultilinePaste, pasteConfirmMessage, sanitizePaste } from "../paste";
 
 export interface ClipboardTarget {
   selection(): string | undefined;
-  /** Whether a paste may reach the session (connected, with a terminal). */
-  canPaste(): boolean;
+  /** The session a paste would reach; null when not connected or without a
+   * terminal. */
+  pasteSession(): string | null;
   paste(text: string): void;
 }
 
@@ -75,27 +76,29 @@ export class PaneClipboard {
     e.preventDefault();
     e.stopImmediatePropagation();
     if (this.shortcutPasteHeld) return;
-    void this.pasteText(eventText(e));
+    const sessionId = this.target.pasteSession();
+    if (sessionId !== null) void this.pasteText(eventText(e), sessionId);
   }
 
   private async pasteFromClipboard(): Promise<void> {
-    if (!this.target.canPaste()) return;
-    await this.pasteText(await readClipboard());
+    const sessionId = this.target.pasteSession();
+    if (sessionId !== null) await this.pasteText(await readClipboard(), sessionId);
   }
 
-  private async pasteText(clipboardText: string): Promise<void> {
+  /** `sessionId`: the one the user pasted into. Reading the clipboard and
+   * confirming take time, and another may have replaced it meanwhile. */
+  private async pasteText(clipboardText: string, sessionId: string): Promise<void> {
     const text = sanitizePaste(clipboardText);
-    if (!this.mayPaste(text)) return;
-    if (await confirmPaste(text)) this.pasteIfStillAllowed(text);
+    if (!this.mayPaste(text, sessionId)) return;
+    if (await confirmPaste(text)) this.pasteIfSameSession(text, sessionId);
   }
 
-  private mayPaste(text: string): boolean {
-    return text !== "" && this.target.canPaste();
+  private mayPaste(text: string, sessionId: string): boolean {
+    return text !== "" && this.target.pasteSession() === sessionId;
   }
 
-  /** The session may have ended while the confirm was open. */
-  private pasteIfStillAllowed(text: string): void {
-    if (this.target.canPaste()) this.target.paste(text);
+  private pasteIfSameSession(text: string, sessionId: string): void {
+    if (this.target.pasteSession() === sessionId) this.target.paste(text);
   }
 }
 

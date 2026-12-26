@@ -81,17 +81,25 @@ pub async fn sftp_connect(
         .await
 }
 
-/// Close a device's SFTP connection. Idempotent (unknown device ⇒ no-op).
+/// Close a device's SFTP connection. Idempotent (unknown device ⇒ no-op). Its
+/// edits end with it, unless `keep_edits`.
 #[tauri::command]
 pub async fn sftp_disconnect(
     state: State<'_, AppState>,
     device_id: String,
+    keep_edits: Option<bool>,
 ) -> Result<(), AppError> {
-    state.sftp_manager.disconnect(&device_id).await;
+    disconnect_device(&state, &device_id, keep_edits == Some(true)).await;
+    Ok(())
+}
+
+async fn disconnect_device(state: &AppState, device_id: &str, keep_edits: bool) {
+    state.sftp_manager.disconnect(device_id).await;
     // After the connection is gone, so an edit still opening can't register
     // behind this (see `EditManager::register`).
-    state.edit_manager.close_device(&device_id);
-    Ok(())
+    if !keep_edits {
+        state.edit_manager.close_device(device_id);
+    }
 }
 
 /// The device ids that currently have a live SFTP connection, so a re-mounted
@@ -368,4 +376,38 @@ pub async fn sftp_bookmark_remove(
         state.bookmark_store.remove(&device_id, &path)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::test_support::test_state;
+    use crate::sftp_edit::close_tests::add_edit;
+
+    #[tokio::test]
+    async fn an_open_edit_counts_as_live_but_not_in_the_session_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_state(dir.path());
+        assert!(!state.has_live_sessions());
+
+        add_edit(&state.edit_manager, "dev-1", "/a", b"changed");
+
+        assert!(state.has_live_sessions());
+        assert_eq!(state.live_session_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn disconnecting_ends_the_edits_unless_asked_to_keep_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_state(dir.path());
+        let copy = add_edit(&state.edit_manager, "dev-1", "/a", b"changed");
+
+        disconnect_device(&state, "dev-1", true).await;
+        assert!(copy.exists());
+        assert!(state.edit_manager.has_edits());
+
+        disconnect_device(&state, "dev-1", false).await;
+        assert!(!copy.exists());
+        assert!(!state.edit_manager.has_edits());
+    }
 }

@@ -12,8 +12,9 @@ function setup() {
   const els = buildPanelElements(document.createElement("aside"));
   const hooks = { notifyError: vi.fn(), notifySuccess: vi.fn(), resync: vi.fn() };
   const onLanded = vi.fn();
-  const queue = new QueueController({ els: () => els, feedback: new PanelFeedback(hooks), onLanded });
-  return { els, hooks, onLanded, queue };
+  const onChange = vi.fn();
+  const queue = new QueueController({ els: () => els, feedback: new PanelFeedback(hooks), onLanded, onChange });
+  return { els, hooks, onLanded, onChange, queue };
 }
 
 function pending(): { run: () => Promise<void>; finish: () => void; fail: (err: unknown) => void } {
@@ -48,6 +49,31 @@ describe("QueueController", () => {
     queue.applyProgress("a", 25, 100);
     expect(els.queue.querySelector(".sftp-queue-item")).toBe(row);
     expect(els.queue.querySelector(".sftp-queue-pct")?.textContent).toBe("25%");
+  });
+
+  it("has live transfers until the last one ends, telling of each change", async () => {
+    const { onChange, queue } = setup();
+    const transfer = pending();
+    const seen: boolean[] = [];
+    onChange.mockImplementation(() => seen.push(queue.hasLive()));
+    expect(queue.hasLive()).toBe(false);
+    queue.enqueue({ ...spec, run: transfer.run });
+    expect(queue.hasLive()).toBe(true);
+    transfer.fail({ code: "Sftp", message: "boom" });
+    await settle();
+    expect(seen.at(-1)).toBe(false);
+  });
+
+  it("tells of no change once nothing is live, so tidying rows restarts no countdown", async () => {
+    const { onChange, queue } = setup();
+    const transfer = pending();
+    queue.enqueue({ ...spec, run: transfer.run });
+    transfer.finish();
+    await settle();
+    onChange.mockClear();
+    queue.clearFinished();
+    vi.advanceTimersByTime(3000);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("re-renders on progress for a row not rendered yet", () => {

@@ -158,7 +158,10 @@ pub fn run() {
             std::thread::spawn(move || {
                 sftp_edit::sweep_stale_copies(&sweep_dir, sftp_edit::STALE_COPY_AGE)
             });
-            let edit_manager = sftp_edit::EditManager::new(edit_dir);
+            // Copies never uploaded are kept here when the app closes.
+            let recovery_dir = app.path().app_data_dir()?.join("recovered-edits");
+            let edit_manager =
+                sftp_edit::EditManager::new(edit_dir).keeping_unsynced_in(recovery_dir);
             // Every live terminal Session: SSH, serial and local shell.
             let sessions = Arc::new(session_registry::SessionRegistry::new());
             let secret_store: Arc<dyn secret::SecretStore> = Arc::new(KeyringSecretStore);
@@ -266,6 +269,9 @@ pub fn run() {
             commands::sftp_edit::sftp_edit_upload,
             commands::sftp_edit::sftp_edit_discard,
             commands::sftp_edit::sftp_edit_close,
+            commands::sftp_edit::sftp_edit_ids,
+            commands::sftp_edit::recovered_edits,
+            commands::sftp_edit::dismiss_recovered_edits,
             commands::app::check_update,
             commands::app::download_update,
             commands::app::install_update,

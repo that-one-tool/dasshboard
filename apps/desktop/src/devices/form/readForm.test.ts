@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type { Forward } from "../../ipc";
 import { deviceManagerMarkup } from "../deviceDialogTemplate";
+import { validateDevice } from "../validation";
 import { readFormValues } from "./readForm";
 
 let root: HTMLElement;
@@ -196,5 +197,31 @@ describe("readFormValues fields", () => {
 
     q<HTMLTextAreaElement>("#device-connect-snippet").value = "uptime\nwhoami";
     expect(readFormValues(root, "dev-1", []).connectSnippet).toBe("uptime\nwhoami");
+  });
+});
+
+describe("readFormValues pasted spaces", () => {
+  it("trims the host, user name and key path, but not the passphrase", () => {
+    check('input[name="auth-method"][value="key"]');
+    set("#device-host", "  example.com ");
+    set("#device-username", " root ");
+    set("#device-key-path", " /home/me/my key ");
+    set("#device-passphrase", " pass phrase ");
+    expect(readFormValues(root, null, [])).toMatchObject({
+      host: "example.com", username: "root", auth: { method: "key", keyPath: "/home/me/my key" }, secret: " pass phrase ",
+    });
+  });
+
+  it("keeps the password as typed and reads a blank host as empty", () => {
+    set("#device-host", "   ");
+    set("#device-secret", " pw ");
+    expect(readFormValues(root, null, [])).toMatchObject({ host: "", secret: " pw " });
+    expect(validateDevice(readFormValues(root, null, [])).map((error) => error.field)).toContain("host");
+  });
+
+  it("trims the serial port name", () => {
+    set("#device-kind", "serial");
+    set("#device-port-name", " /dev/ttyUSB0 ");
+    expect(readFormValues(root, null, [])).toMatchObject({ portName: "/dev/ttyUSB0" });
   });
 });

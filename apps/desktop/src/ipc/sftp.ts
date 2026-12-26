@@ -32,6 +32,12 @@ export async function sftpDisconnect(deviceId: string): Promise<void> {
   await invokeChecked<void>("sftp_disconnect", { deviceId });
 }
 
+/** Closes a connection that was lost or never used, keeping the device's edits
+ * (and their local copies) for the next one. */
+export async function sftpDisconnectKeepingEdits(deviceId: string): Promise<void> {
+  await invokeChecked<void>("sftp_disconnect", { deviceId, keepEdits: true });
+}
+
 /** Device ids with a live SFTP connection, so a re-mounted drawer can restore. */
 export async function sftpConnectedDevices(): Promise<string[]> {
   return invokeChecked<string[]>("sftp_connected_devices");

@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "dasshboard"
-version = "1.41.0"
+version = "1.41.1"
 dependencies = [
  "aws-lc-rs",
  "filedescriptor",

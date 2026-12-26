@@ -17,10 +17,17 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::command_library::SavedCommand;
-use crate::device::{Auth, Connection, Device, Forward, ForwardKind, X11Mode};
+use crate::device::{Auth, Connection, Device};
 use crate::error::AppError;
 use crate::profile::Profile;
 use crate::state::AppState;
+
+mod risks;
+
+use risks::risks_of;
+// Outside tests, `ImportRisk` is only reached through `DeviceRisks`.
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use risks::{DeviceRisks, ImportRisk};
 
 /// `kind` discriminant of a devices export file.
 const DEVICES_KIND: &str = "dasshboard.devices";
@@ -115,167 +122,6 @@ fn parse_devices_import(contents: &str) -> Result<Vec<Device>, AppError> {
         device.validate()?;
     }
     Ok(envelope.devices)
-}
-
-/// A setting an imported device would act with on this machine, or expose it
-/// by: listed for the user to confirm before the import (an import file may
-/// come from anyone).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ImportRisk {
-    /// Programs on the server could use this machine's SSH keys.
-    AgentForwarding,
-    /// Local ports open by themselves at launch.
-    AutoStartForwards,
-    /// At launch, the server can reach hosts from this machine (`ssh -R`).
-    AutoStartRemoteForwards,
-    /// A local shell that runs a program of the file's choosing.
-    CustomShell,
-    /// Commands typed into a local shell when it opens.
-    LocalSnippet,
-    /// A key file on a network share: reading it can send the Windows login
-    /// (NTLM) to that server.
-    NetworkKeyPath,
-    /// A serial port name that opens a network share (same NTLM leak).
-    NetworkSerialPort,
-    /// A local shell starting in a network share (same NTLM leak).
-    NetworkShellDir,
-    /// Replaces a saved device that has the same id: what the app remembers
-    /// for it (forwards left running, a running tunnel) then starts the
-    /// imported forwards, auto-start or not.
-    ReplacesForwards,
-    /// Programs on the server can open windows here, read keystrokes and
-    /// capture the screen.
-    TrustedX11Forwarding,
-    /// Programs on the server can open windows here (e.g. a fake password
-    /// dialog), but not read other windows or keystrokes.
-    UntrustedX11Forwarding,
-}
-
-/// One imported device's risky settings, by name (how the user knows it).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeviceRisks {
-    pub name: String,
-    pub risks: Vec<ImportRisk>,
-}
-
-/// The devices of an import that carry risky settings, in file order;
-/// `saved` is the device list they would be merged into.
-fn risks_of(devices: &[Device], saved: &[Device]) -> Vec<DeviceRisks> {
-    devices
-        .iter()
-        .map(|device| DeviceRisks {
-            name: device.name.clone(),
-            risks: device_risks(device, saved),
-        })
-        .filter(|device| !device.risks.is_empty())
-        .collect()
-}
-
-fn device_risks(device: &Device, saved: &[Device]) -> Vec<ImportRisk> {
-    match &device.connection {
-        Connection::Ssh {
-            auth,
-            forwards,
-            tunnel_auto_start,
-            forward_agent,
-            x11_forwarding,
-            ..
-        } => {
-            let mut risks = Vec::new();
-            risks.extend(forward_agent.then_some(ImportRisk::AgentForwarding));
-            risks.extend(x11_risk(*x11_forwarding));
-            risks.extend(
-                tunnel_auto_start
-                    .then(|| auto_start_risk(forwards))
-                    .flatten(),
-            );
-            risks.extend(is_network_key(auth).then_some(ImportRisk::NetworkKeyPath));
-            risks.extend(replaces_forwards(device, forwards, saved));
-            risks
-        }
-        Connection::LocalShell { shell, cwd } => shell_risks(shell, cwd, device),
-        Connection::Serial { port_name, .. } => {
-            Vec::from_iter(is_network_port(port_name).then_some(ImportRisk::NetworkSerialPort))
-        }
-    }
-}
-
-fn x11_risk(mode: X11Mode) -> Option<ImportRisk> {
-    match mode {
-        X11Mode::Off => None,
-        X11Mode::Untrusted => Some(ImportRisk::UntrustedX11Forwarding),
-        X11Mode::Trusted => Some(ImportRisk::TrustedX11Forwarding),
-    }
-}
-
-fn shell_risks(shell: &Option<String>, cwd: &Option<String>, device: &Device) -> Vec<ImportRisk> {
-    let mut risks = Vec::new();
-    risks.extend(is_set(shell.as_deref()).then_some(ImportRisk::CustomShell));
-    let snippet = device.connect_snippet.as_deref();
-    risks.extend(is_set(snippet).then_some(ImportRisk::LocalSnippet));
-    let network_dir = cwd.as_deref().is_some_and(is_network_path);
-    risks.extend(network_dir.then_some(ImportRisk::NetworkShellDir));
-    risks
-}
-
-fn auto_start_risk(forwards: &[Forward]) -> Option<ImportRisk> {
-    if forwards.iter().any(|f| f.kind == ForwardKind::Remote) {
-        return Some(ImportRisk::AutoStartRemoteForwards);
-    }
-    (!forwards.is_empty()).then_some(ImportRisk::AutoStartForwards)
-}
-
-fn replaces_forwards(
-    device: &Device,
-    forwards: &[Forward],
-    saved: &[Device],
-) -> Option<ImportRisk> {
-    let replaces = saved.iter().any(|d| d.id == device.id);
-    (replaces && !forwards.is_empty()).then_some(ImportRisk::ReplacesForwards)
-}
-
-fn is_network_key(auth: &Auth) -> bool {
-    matches!(auth, Auth::Key { key_path } if is_network_path(key_path))
-}
-
-/// A path that reaches another machine (over SMB, on Windows): UNC, i.e. any
-/// two leading separators (`\\srv\share`, `/\srv`), also through the `\\?\`,
-/// `\\.\` and `\??\` namespaces (`\\?\UNC\srv\share`, `GLOBALROOT`). Their
-/// local forms (`\\.\COM10`, `\\?\C:\…`) are not.
-fn is_network_path(path: &str) -> bool {
-    let path = path.trim().replace('/', r"\");
-    match strip_namespace(&path) {
-        Some(rest) => {
-            starts_with_ignore_case(rest, r"UNC\") || starts_with_ignore_case(rest, "GLOBALROOT")
-        }
-        None => path.starts_with(r"\\"),
-    }
-}
-
-fn strip_namespace(path: &str) -> Option<&str> {
-    [r"\\?\", r"\\.\", r"\??\"]
-        .iter()
-        .find_map(|prefix| path.strip_prefix(prefix))
-}
-
-fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
-    text.get(..prefix.len())
-        .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
-}
-
-/// serialport opens a name that doesn't start with `\` as `\\.\<name>`.
-fn is_network_port(name: &str) -> bool {
-    let name = name.trim();
-    if name.starts_with(['\\', '/']) {
-        return is_network_path(name);
-    }
-    is_network_path(&format!(r"\\.\{name}"))
-}
-
-fn is_set(value: Option<&str>) -> bool {
-    value.is_some_and(|v| !v.trim().is_empty())
 }
 
 /// Parse + validate a profiles import file (see [`parse_devices_import`]).
@@ -491,7 +337,7 @@ mod tests {
 
     /// Same shape as the `commands` test helper: a real (temp-dir-backed)
     /// store stack plus an in-memory keyring, no Tauri runtime required.
-    fn test_state(dir: &std::path::Path) -> AppState {
+    pub(super) fn test_state(dir: &std::path::Path) -> AppState {
         let known_hosts = Arc::new(KnownHostsStore::load(dir.to_path_buf()));
         let ssh = Arc::new(SshConnector::new(known_hosts, ConnectTimeouts::default()));
         let tunnel_manager = Arc::new(TunnelManager::new(Arc::clone(&ssh)));
@@ -512,7 +358,7 @@ mod tests {
         }
     }
 
-    fn sample_device(name: &str) -> Device {
+    pub(super) fn sample_device(name: &str) -> Device {
         Device {
             id: String::new(),
             name: name.to_string(),
@@ -614,7 +460,7 @@ mod tests {
         }
     }
 
-    fn exported(devices: Vec<Device>) -> (tempfile::TempDir, std::path::PathBuf) {
+    pub(super) fn exported(devices: Vec<Device>) -> (tempfile::TempDir, std::path::PathBuf) {
         let dir = tempdir().unwrap();
         let state = test_state(dir.path());
         for device in devices {
@@ -678,43 +524,6 @@ mod tests {
             cwd: Some(dir.to_string()),
         };
         device
-    }
-
-    #[test]
-    fn network_paths_are_the_ones_that_reach_another_machine() {
-        for path in [
-            r"\\srv\share\id",
-            "//srv/share/id",
-            r"/\srv\share\id",
-            r"\/srv\share\id",
-            r"\\?\UNC\srv\share\id",
-            r"\\.\unc\srv\share\id",
-            r"\??\UNC\srv\share\id",
-            r"\\?\GLOBALROOT\Device\Mup\srv\share",
-            r"  \\srv\share\id",
-        ] {
-            assert!(is_network_path(path), "{path}");
-        }
-        for path in [
-            r"C:\keys\id",
-            "~/.ssh/id_ed25519",
-            "/home/me/.ssh/id",
-            r"\\?\C:\keys\id",
-            r"\\.\COM10",
-            r"\??\C:\keys\id",
-        ] {
-            assert!(!is_network_path(path), "{path}");
-        }
-    }
-
-    /// serialport opens a name without a leading `\` as `\\.\<name>`.
-    #[test]
-    fn a_serial_port_reaches_a_share_through_the_device_namespace_too() {
-        assert!(is_network_port(r"UNC\srv\share\x"));
-        assert!(is_network_port(r"\\srv\share\x"));
-        assert!(!is_network_port("COM3"));
-        assert!(!is_network_port("/dev/ttyUSB0"));
-        assert!(!is_network_port(r"\\.\COM10"));
     }
 
     #[test]

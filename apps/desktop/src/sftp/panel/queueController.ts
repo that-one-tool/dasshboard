@@ -17,6 +17,8 @@ export interface QueueDeps {
   feedback: PanelFeedback;
   /** An upload landed in `dir` on `deviceId` (re-list it if still on screen). */
   onLanded: (deviceId: string, dir: string) => void;
+  /** A queue change while, or as the last, transfer is queued or running. */
+  onChange: () => void;
 }
 
 interface CompletionContext {
@@ -27,7 +29,7 @@ interface CompletionContext {
 export class QueueController {
   private readonly queue = new TransferQueue({
     cancelActive: (deviceId) => void this.cancelActive(deviceId),
-    onChange: () => this.render(),
+    onChange: () => this.onQueueChange(),
     onProgress: (item) => this.updateProgress(item),
     onComplete: (item, ctx) => this.onComplete(item, ctx),
   });
@@ -36,10 +38,18 @@ export class QueueController {
   /** Per-item auto-remove timers for completed transfers (id → timer). */
   private hideTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
+  /** Whether anything was live at the last queue change. */
+  private wasLive = false;
+
   constructor(private readonly deps: QueueDeps) {}
 
   enqueue(spec: EnqueueSpec): number {
     return this.queue.enqueue(spec);
+  }
+
+  /** Whether a transfer is queued or running. */
+  hasLive(): boolean {
+    return this.queue.hasLive();
   }
 
   /** A live progress event from the backend, for the device's active item. */
@@ -77,6 +87,13 @@ export class QueueController {
   /** Clear the auto-hide timers (the panel is disposed). */
   dispose(): void {
     this.clearHideTimers();
+  }
+
+  private onQueueChange(): void {
+    this.render();
+    const wasLive = this.wasLive;
+    this.wasLive = this.hasLive();
+    if (wasLive || this.wasLive) this.deps.onChange();
   }
 
   /** A progress tick: update the row in place, or re-render if it isn't there. */

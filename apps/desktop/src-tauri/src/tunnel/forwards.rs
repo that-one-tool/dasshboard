@@ -189,6 +189,11 @@ impl ActiveForwards {
         }
     }
 
+    /// Whether no forward is listed, bound or not.
+    pub(super) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     /// Whether any forward serves, or may once the server answers.
     pub(super) fn any_bound(&self) -> bool {
         self.entries.iter().any(|e| e.binding.is_some())

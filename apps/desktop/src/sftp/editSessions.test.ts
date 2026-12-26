@@ -333,3 +333,69 @@ describe("ending edits", () => {
     expect(edits.unsyncedCount("d2")).toBe(0);
   });
 });
+
+describe("edits kept across a lost connection", () => {
+  const OTHER: SftpEditInfo = { editId: "e2", deviceId: "d1", remotePath: "/etc/b.conf", name: "b.conf" };
+  const CLEAN: SftpEditInfo = { editId: "e3", deviceId: "d1", remotePath: "/etc/c.conf", name: "c.conf" };
+
+  /** Two edits left "not uploaded" and one up to date, all of device d1. */
+  async function withUnsynced(hooks: EditSessionsHooks): Promise<EditSessions> {
+    const edits = await openedWith(hooks);
+    for (const info of [OTHER, CLEAN]) {
+      ipc.sftpEditOpen.mockResolvedValueOnce(info);
+      await edits.open(info.deviceId, info.remotePath, info.name);
+    }
+    ipc.sftpEditCheck.mockRejectedValue({ code: "Sftp", message: "down" });
+    await edits.handleChange("e1");
+    await edits.handleChange("e2");
+    ipc.sftpEditCheck.mockReset().mockResolvedValue("clean");
+    ipc.sftpEditUpload.mockResolvedValue("uploaded");
+    return edits;
+  }
+
+  const statuses = (edits: EditSessions): string[] => edits.entries().map((e) => e.status);
+
+  it("uploads each unsynced edit, one at a time, and leaves synced ones alone", async () => {
+    let finishFirst!: (value: string) => void;
+    const edits = await withUnsynced(makeHooks());
+    ipc.sftpEditUpload.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
+
+    const syncing = edits.syncUnsynced("d1");
+    await vi.waitFor(() => expect(ipc.sftpEditUpload).toHaveBeenCalledWith("e1", false));
+    expect(ipc.sftpEditCheck).toHaveBeenCalledTimes(1);
+    finishFirst("uploaded");
+    await syncing;
+
+    expect(ipc.sftpEditCheck.mock.calls).toEqual([["e1"], ["e2"]]);
+    expect(statuses(edits)).toEqual(["synced", "synced", "synced"]);
+  });
+
+  it("asks about a conflict", async () => {
+    const hooks = makeHooks();
+    const edits = await withUnsynced(hooks);
+    ipc.sftpEditCheck.mockResolvedValueOnce("conflict");
+
+    await edits.syncUnsynced("d1");
+
+    expect(hooks.chooseConflict).toHaveBeenCalledExactlyOnceWith("app.conf");
+  });
+
+  it("does nothing for another device", async () => {
+    const edits = await withUnsynced(makeHooks());
+
+    await edits.syncUnsynced("d2");
+
+    expect(ipc.sftpEditCheck).not.toHaveBeenCalled();
+  });
+
+  it("endDevice drops the device's edits and closes each, even if one close fails", async () => {
+    const hooks = makeHooks();
+    const edits = await withUnsynced(hooks);
+    ipc.sftpEditClose.mockRejectedValueOnce(new Error("gone"));
+
+    await edits.endDevice("d1");
+
+    expect(edits.entries()).toEqual([]);
+    expect(ipc.sftpEditClose.mock.calls).toEqual([["e1"], ["e2"], ["e3"]]);
+  });
+});

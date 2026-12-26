@@ -11,9 +11,9 @@ import type { DeviceDialog, FormValues } from "./deviceDialog";
 import type { DeviceFeedback } from "./deviceFeedback";
 
 export class DeviceFormActions {
-  // A save in flight: a double-click on Save (or a second Enter) must not save
-  // twice — for a new device (empty id) that created two devices.
-  private saving = false;
+  // The dialog opening whose save is in flight: a double-click on Save (or a
+  // second Enter) must not save twice, which created two new devices.
+  private savingOpening: number | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -31,24 +31,30 @@ export class DeviceFormActions {
 
   private async submit(e: Event): Promise<void> {
     e.preventDefault();
-    if (this.saving) return;
+    const opening = this.dialog.opening;
+    if (this.savingOpening === opening) return;
     const values = this.dialog.readValidValues();
     if (!values) return;
-    this.saving = true;
+    this.savingOpening = opening;
     try {
-      await this.save(values);
+      await this.save(values, opening);
     } finally {
-      this.saving = false;
+      this.endSave(opening);
     }
   }
 
-  /** Saves, then closes the dialog and reloads the list; a failure reaches the
-   * user as a toast and leaves the dialog open. */
-  private async save(values: FormValues): Promise<void> {
+  /** A later opening's save may be pending by now: leave its guard alone. */
+  private endSave(opening: number): void {
+    if (this.savingOpening === opening) this.savingOpening = null;
+  }
+
+  /** Saves, then closes the dialog (if still on `opening`) and reloads the list;
+   * a failure reaches the user as a toast and leaves the dialog open. */
+  private async save(values: FormValues, opening: number): Promise<void> {
     try {
       await saveDevice(buildDeviceFromForm(values), secretToSend(values));
       this.feedback.success(t("devices.saved"));
-      this.dialog.close();
+      if (this.dialog.opening === opening) this.dialog.close();
       await this.reload();
     } catch (err) {
       this.feedback.error(err);
@@ -71,6 +77,15 @@ export class DeviceFormActions {
     }
   }
 
+  /** Writes the agent status line, unless the dialog has moved on since. */
+  private statusWriterForOpening(): (text: string) => void {
+    const status = this.container.querySelector<HTMLElement>("#device-agent-status");
+    const opening = this.dialog.opening;
+    return (text) => {
+      if (status && this.dialog.opening === opening) status.textContent = text;
+    };
+  }
+
   /**
    * Refresh the agent-identity picker from the live SSH agent. Keeps the
    * selected fingerprint (e.g. the saved device's), and reports a short inline
@@ -78,14 +93,15 @@ export class DeviceFormActions {
    */
   private async refreshAgentIdentities(): Promise<void> {
     const button = this.container.querySelector<HTMLButtonElement>("#device-agent-refresh");
-    const showStatus = statusWriter(this.container.querySelector<HTMLElement>("#device-agent-status"));
+    const showStatus = this.statusWriterForOpening();
+    const opening = this.dialog.opening;
     const selected = selectedFingerprint(this.container);
     setDisabled(button, true);
     showStatus(t("devices.agent.loading"));
     try {
       // The agent-auth path can't use certificates, only bare public keys.
       const identities = (await listAgentIdentities()).filter((id) => !id.isCertificate);
-      populateAgentIdentities(this.container, identities, selected);
+      if (this.dialog.opening === opening) populateAgentIdentities(this.container, identities, selected);
       showStatus(identityCountText(identities.length));
     } catch (err) {
       // No agent reachable: the saved fingerprint stays selectable.
@@ -111,12 +127,6 @@ function markTesting(button: HTMLButtonElement | null): () => void {
   return () => {
     button.disabled = false;
     button.textContent = original;
-  };
-}
-
-function statusWriter(status: HTMLElement | null): (text: string) => void {
-  return (text) => {
-    if (status) status.textContent = text;
   };
 }
 

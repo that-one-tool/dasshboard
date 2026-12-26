@@ -7,6 +7,7 @@
  * meaningless `host:port`.
  */
 
+import { t } from "../i18n";
 import type { Device } from "../ipc";
 
 export function deviceEndpoint(device: Device): string {
@@ -15,7 +16,7 @@ export function deviceEndpoint(device: Device): string {
   }
   if (device.kind === "localShell") {
     const shell = device.shell?.trim();
-    return shell && shell !== "" ? shell : "local shell";
+    return shell && shell !== "" ? shell : t("devices.kind.localShell");
   }
   return `${device.host}:${device.port}`;
 }

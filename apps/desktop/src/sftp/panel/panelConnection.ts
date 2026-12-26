@@ -1,11 +1,12 @@
 /**
  * The Files panel's connection lifecycle: one live browse at a time.
  * Selecting a device disconnects the previous one, connects and lists its
- * start directory; disconnecting drops its transfers and edits. A connect
- * that resolves after the user moved on is stale and closed again.
+ * start directory; disconnecting drops its transfers and edits (a lost link
+ * keeps the edits). A connect that resolves after the user moved on is stale
+ * and closed again.
  */
 
-import { sftpConnect, sftpConnectedDevices, sftpDisconnect } from "../../ipc";
+import { sftpConnect, sftpConnectedDevices, sftpDisconnect, sftpDisconnectKeepingEdits } from "../../ipc";
 import { t, tp } from "../../i18n";
 import { confirm } from "../../ui/confirm";
 import type { DirHistory } from "./dirHistory";
@@ -21,10 +22,11 @@ export interface ConnectionDeps {
   feedback: PanelFeedback;
   /** Saved changes not uploaded yet, of the device's edits. */
   unsyncedEdits: (deviceId: string) => number;
+  hasEdits: (deviceId: string) => boolean;
   /** The connection just opened: load what belongs to it and list `startDir`. */
   onConnected: (deviceId: string, startDir: string) => Promise<void>;
   /** The connection is going away: drop what belonged to it (`null`: none). */
-  onReleased: (deviceId: string | null) => void;
+  onReleased: (deviceId: string | null, keepEdits: boolean) => void;
   showDisconnected: () => void;
   /** A connect to `deviceId` is in flight. */
   showConnecting: (deviceId: string) => void;
@@ -91,10 +93,10 @@ export class PanelConnection {
 
   /** Drop the connection but keep the panel open, showing the disconnected
    * state (the green toggle then offers connect/reconnect). */
-  async disconnect(): Promise<void> {
+  async disconnect(keepEdits = false): Promise<void> {
     this.deps.clearIdle();
     this.deps.session.clearIdleDisconnected();
-    await this.disconnectActive();
+    await this.disconnectActive(keepEdits);
     this.deps.controls.setStatus("");
     this.deps.showDisconnected();
     this.deps.controls.updateConnToggle();
@@ -102,27 +104,34 @@ export class PanelConnection {
 
   /** Disconnect the live connection (if any) without touching panel visibility.
    * Idempotent and best-effort. */
-  async disconnectActive(): Promise<void> {
+  async disconnectActive(keepEdits = false): Promise<void> {
     const { session } = this.deps;
     const deviceId = session.activeDeviceId;
     session.markDisconnected();
     this.attempts.invalidate(); // a connect still in flight is now stale
     session.stopConnecting();
     this.deps.controls.setBusy(false); // …and will never clear `busy` itself
-    this.deps.onReleased(deviceId);
-    if (deviceId) await closeQuietly(deviceId);
+    this.deps.onReleased(deviceId, keepEdits);
+    if (deviceId) await closeQuietly(deviceId, keepEdits);
   }
 
   /**
    * Drop to the disconnected state if the backend no longer holds this panel's
-   * connection — e.g. an update install closed every session and then failed.
-   * A failed lookup keeps the current state.
+   * connection: after a failed operation, or an update install that closed
+   * every session and then failed. Edits the panel still lists are kept, as
+   * the backend holds them. A failed lookup keeps the current state.
    */
-  async resync(): Promise<void> {
+  async dropLost(): Promise<void> {
+    const deviceId = await this.findLost();
+    if (deviceId) await this.disconnect(this.deps.hasEdits(deviceId));
+  }
+
+  /** The panel's device, when the backend no longer holds its connection. */
+  private async findLost(): Promise<string | null> {
     const deviceId = this.deps.session.activeDeviceId;
-    if (!deviceId) return;
+    if (!deviceId) return null;
     const live = await sftpConnectedDevices().catch(() => [deviceId]);
-    if (this.isLost(deviceId, live)) await this.disconnect();
+    return this.isLost(deviceId, live) ? deviceId : null;
   }
 
   /** The user may have switched devices while the lookup was in flight. */
@@ -223,14 +232,15 @@ export class PanelConnection {
    * the panel mid-connect), unless it is the one now on screen. */
   private dropStale(deviceId: string): void {
     if (this.deps.session.isConnectedTo(deviceId)) return;
-    void sftpDisconnect(deviceId).catch(() => {});
+    void closeQuietly(deviceId, this.deps.hasEdits(deviceId));
   }
 }
 
 /** Best-effort — the connection is torn down backend-side regardless. */
-async function closeQuietly(deviceId: string): Promise<void> {
+async function closeQuietly(deviceId: string, keepEdits: boolean): Promise<void> {
+  const close = keepEdits ? sftpDisconnectKeepingEdits : sftpDisconnect;
   try {
-    await sftpDisconnect(deviceId);
+    await close(deviceId);
   } catch {
     // Nothing to do.
   }

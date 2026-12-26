@@ -1,5 +1,6 @@
 //! Pure parsing of the config text into concrete hosts (no disk, no env).
 
+use super::config_line::{expand_host_name, split_keyword};
 use super::jump_spec::{parse_jump_spec, JumpSpec};
 
 /// One `Host` block reduced to the fields we can map onto a `Device`. Built by
@@ -56,38 +57,6 @@ enum Proxy {
     Command(String),
 }
 
-/// Split an SSH-config line into `(keyword_lowercased, value)`. Keywords are
-/// case-insensitive and the separator may be whitespace or `=` (both
-/// `Port 22` and `Port=22` are valid), optionally with surrounding spaces.
-/// Returns `None` for a blank or comment (`#`) line.
-fn split_keyword(line: &str) -> Option<(String, String)> {
-    let trimmed = line.trim();
-    if trimmed.is_empty() || trimmed.starts_with('#') {
-        return None;
-    }
-    // Keyword ends at the first whitespace or '='; the value is the remainder
-    // with a single leading '=' (and surrounding whitespace) stripped.
-    let split_at = trimmed.find(|c: char| c.is_whitespace() || c == '=')?;
-    let keyword = trimmed[..split_at].to_ascii_lowercase();
-    let rest = trimmed[split_at..].trim_start();
-    let value = rest.strip_prefix('=').unwrap_or(rest).trim();
-    Some((keyword, unquote(value).to_string()))
-}
-
-/// Strip one layer of matching surrounding quotes from an SSH-config value
-/// (`"my host"` → `my host`). Values without quotes pass through untouched.
-fn unquote(value: &str) -> &str {
-    let bytes = value.as_bytes();
-    if value.len() >= 2
-        && ((bytes[0] == b'"' && bytes[value.len() - 1] == b'"')
-            || (bytes[0] == b'\'' && bytes[value.len() - 1] == b'\''))
-    {
-        &value[1..value.len() - 1]
-    } else {
-        value
-    }
-}
-
 /// The concrete aliases of a `Host` line: every token that is neither negated
 /// (`!foo`) nor a wildcard (`*`/`?`). Empty for a wildcard-only line (e.g.
 /// `Host *`), which describes defaults rather than a concrete server and so
@@ -103,6 +72,8 @@ fn concrete_aliases(patterns: &str) -> Vec<String> {
 /// Parse config text into the concrete hosts it describes, in file order, each
 /// with the jump it inherits from the whole file.
 pub(super) fn parse_hosts(contents: &str) -> Vec<ParsedHost> {
+    // Some Windows editors write a byte order mark, which `trim` keeps.
+    let contents = contents.strip_prefix('\u{feff}').unwrap_or(contents);
     let sections = parse_sections(contents);
     sections
         .iter()
@@ -260,7 +231,7 @@ type KeywordSetter = fn(&mut ParsedHost, String);
 /// default, and the next `Port` a chance) rather than aborting the host.
 const KEYWORDS: &[(&str, KeywordSetter)] = &[
     ("hostname", |host, value| {
-        set_first(&mut host.host_name, value)
+        set_first(&mut host.host_name, expand_host_name(&value, &host.name))
     }),
     ("port", |host, value| {
         if host.port.is_none() {

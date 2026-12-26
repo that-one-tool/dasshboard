@@ -137,3 +137,18 @@ describe("cancelOnEscape", () => {
     expect(keyResult(new KeyboardEvent("keydown", { key: "Enter" }))).toBeUndefined();
   });
 });
+
+describe("showModal with an input method", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])("leaves Enter and Escape marked %o to it", async (mark) => {
+    const keyResult = (e: KeyboardEvent) => (e.key === "Enter" ? "ok" : cancelOnEscape(null)(e));
+    const { root, result } = open({ keyResult });
+    for (const key of ["Enter", "Escape"]) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mark });
+      document.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(root.isConnected).toBe(true);
+    }
+    pressOn(document, "Enter");
+    await expect(result).resolves.toBe("ok");
+  });
+});

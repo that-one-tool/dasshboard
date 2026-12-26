@@ -17,7 +17,7 @@ use crate::known_hosts::KnownHostsStore;
 /// How long a connect may take, per stage — SPEC.md §6.
 #[derive(Debug, Clone, Copy)]
 pub struct ConnectTimeouts {
-    /// Reaching the host (TCP connect).
+    /// Reaching the host (TCP connect), for each of its addresses.
     pub connect: Duration,
     /// The user answering a prompt (rejected on elapse).
     pub prompt: Duration,

@@ -40,7 +40,6 @@ describe("EntryList", () => {
     list.render(entries);
     expect(els.list.querySelectorAll(".sftp-entry").length).toBe(3);
     expect(els.bulkBar.hidden).toBe(false);
-    expect(list.names()).toEqual(["sub", "a.txt", "b.txt"]);
   });
 
   it("says so when the directory is empty", () => {
@@ -107,7 +106,7 @@ describe("EntryList", () => {
     list.renderDisconnected("Pick a device");
     expect(els.list.querySelector(".sftp-disconnected .sftp-empty")?.textContent).toBe("Pick a device");
     expect(els.bulkBar.hidden).toBe(true);
-    expect(list.names()).toEqual([]);
+    expect(els.list.querySelectorAll(".sftp-entry")).toHaveLength(0);
     expect(list.selection.size).toBe(0);
   });
 
@@ -121,7 +120,7 @@ describe("EntryList", () => {
     expect(list.isConnecting()).toBe(true);
     expect(els.list.querySelector(".sftp-connecting .sftp-empty")?.textContent).toBe("Connecting to Alpha…");
     expect(els.bulkBar.hidden).toBe(true);
-    expect(list.names()).toEqual([]);
+    expect(els.list.querySelectorAll(".sftp-entry")).toHaveLength(0);
     expect(list.selection.size).toBe(0);
   });
 

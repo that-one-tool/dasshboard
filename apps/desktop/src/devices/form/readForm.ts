@@ -15,7 +15,7 @@ const KIND_READERS: Record<DeviceKind, KindReader> = {
 };
 
 const AUTH_READERS = new Map<string, (form: ParentNode) => Auth>([
-  ["key", (form) => ({ method: "key", keyPath: inputValue(form, "#device-key-path") })],
+  ["key", (form) => ({ method: "key", keyPath: trimmedValue(form, "#device-key-path") })],
   ["agent", (form) => ({ method: "agent", fingerprint: inputValue(form, "#device-agent-identity") })],
 ]);
 
@@ -70,9 +70,9 @@ function readSshValues(form: ParentNode, forwards: Forward[]): DeviceFormValues 
   const auth = readAuth(form);
   return {
     kind: "ssh",
-    host: inputValue(form, "#device-host"),
+    host: trimmedValue(form, "#device-host"),
     port: inputInt(form, "#device-port"),
-    username: inputValue(form, "#device-username"),
+    username: trimmedValue(form, "#device-username"),
     auth,
     forwards,
     tunnelAutoStart: inputChecked(form, "#device-tunnel-autostart"),
@@ -80,6 +80,11 @@ function readSshValues(form: ParentNode, forwards: Forward[]): DeviceFormValues 
     forwardAgent: inputChecked(form, "#device-forward-agent"),
     x11Forwarding: inputValue(form, "#device-x11-forwarding") as X11Forwarding,
   };
+}
+
+/** A pasted host, user name or path often ends with a space. */
+function trimmedValue(form: ParentNode, selector: string): string {
+  return inputValue(form, selector).trim();
 }
 
 /** Any method other than key or agent reads as password. */
@@ -98,7 +103,7 @@ function readProxyJump(form: ParentNode): string | null {
 function readSerialValues(form: ParentNode): DeviceFormValues {
   return {
     kind: "serial",
-    portName: inputValue(form, "#device-port-name"),
+    portName: trimmedValue(form, "#device-port-name"),
     baudRate: inputInt(form, "#device-baud-rate"),
     dataBits: inputInt(form, "#device-data-bits"),
     parity: inputValue(form, "#device-parity") as Parity,

@@ -39,7 +39,7 @@ function setup() {
     place: () => (session.activeDeviceId ? { deviceId: session.activeDeviceId, dir: state.dir } : null),
     isAt: (place: { deviceId: string; dir: string }) =>
       session.activeDeviceId === place.deviceId && state.dir === place.dir,
-    reload: vi.fn(async () => true),
+    applyInPlace: vi.fn(async (_place: object, operation: () => Promise<unknown>) => void (await operation())),
   };
   const edits = { open: vi.fn(async () => {}) };
   const hooks = { notifyError: vi.fn(), notifySuccess: vi.fn(), resync: vi.fn() };
@@ -61,12 +61,12 @@ describe("EntryOperations", () => {
     vi.clearAllMocks();
   });
 
-  it("mkdir creates the trimmed name in the current directory and re-lists it", async () => {
+  it("mkdir creates the trimmed name in the current directory, through the browser", async () => {
     h.answer = "  logs ";
     const { browser, operations } = setup();
     await operations.mkdir();
     expect(sftpMkdir).toHaveBeenCalledWith("a", "/home/logs");
-    expect(browser.reload).toHaveBeenCalled();
+    expect(browser.applyInPlace).toHaveBeenCalledWith({ deviceId: "a", dir: "/home" }, expect.any(Function));
   });
 
   it("mkdir does nothing for a cancelled or blank name", async () => {
@@ -125,10 +125,10 @@ describe("EntryOperations", () => {
 
   it("reports a failed operation", async () => {
     vi.mocked(sftpMkdir).mockRejectedValueOnce({ code: "Sftp", message: "exists" });
-    const { hooks, browser, operations } = setup();
+    const { hooks, operations } = setup();
     await operations.mkdir();
     expect(hooks.notifyError).toHaveBeenCalledWith({ code: "Sftp", message: "exists" });
-    expect(browser.reload).not.toHaveBeenCalled();
+    expect(hooks.notifySuccess).not.toHaveBeenCalled();
   });
 
   it("edit opens the file in place", async () => {
@@ -197,7 +197,7 @@ describe("EntryOperations after a dialog outlived its place", () => {
       changeDuringDialogs(() => (ctx.session.markConnected("b")));
       await run(ctx.operations);
       expect([sftpMkdir, sftpRename, sftpRemove, sftpChmod].some((fn) => vi.mocked(fn).mock.calls.length)).toBe(false);
-      expect(ctx.browser.reload).not.toHaveBeenCalled();
+      expect(ctx.browser.applyInPlace).not.toHaveBeenCalled();
     });
 
     it(`${name} does nothing once another directory is listed`, async () => {

@@ -20,14 +20,13 @@ export class PanelBookmarks {
 
   constructor(private readonly deps: BookmarksDeps) {}
 
-  /** Load the device's bookmarks and render them. Non-fatal: a failure just
-   * leaves the bar empty (bookmarks are a convenience). */
+  /** Load the device's bookmarks and render them, unless the panel has left it
+   * meanwhile. Non-fatal: a failure just leaves the bar empty (bookmarks are a
+   * convenience). */
   async load(deviceId: string): Promise<void> {
-    try {
-      this.paths = await sftpBookmarks(deviceId);
-    } catch {
-      this.paths = [];
-    }
+    const paths = await sftpBookmarks(deviceId).catch((): string[] => []);
+    if (!this.deps.session.isConnectedTo(deviceId)) return;
+    this.paths = paths;
     this.render();
   }
 

@@ -70,7 +70,7 @@ describe("populateForm", () => {
     } as Device);
     expect(value("#device-port-name")).toBe("COM9");
     expect(value("#device-baud-rate")).toBe("12345");
-    expect(root.querySelector("#device-baud-rate option:last-child")?.textContent).toBe("12345 (custom)");
+    expect(root.querySelector("#device-baud-rate option:last-child")?.textContent).toBe("12345");
     expect(value("#device-parity")).toBe("even");
     expect(root.querySelector("#serial-fields")?.classList.contains("device-kind-hidden")).toBe(false);
   });

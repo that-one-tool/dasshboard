@@ -26,6 +26,12 @@ export function consumeKey(e: KeyboardEvent): void {
   e.stopImmediatePropagation();
 }
 
+/** Whether the key press belongs to an input method composing text. WebKit
+ * reports the committing Enter with `isComposing` false and code 229. */
+export function isImeKey(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
 /** Whether `root` is the newest open dialog, the one a document-level key is for. */
 export function isTopDialog(root: Element): boolean {
   return openDialogs[openDialogs.length - 1] === root;

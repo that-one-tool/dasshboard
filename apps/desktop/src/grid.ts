@@ -18,6 +18,7 @@ import {
 } from "./gridModel";
 import { shouldConfirmTeardown, type WorkspaceSnapshot } from "./profiles/workspace";
 import { requireEl } from "./ui/dom";
+import { PaneFocus } from "./grid/paneFocus";
 import { t } from "./i18n";
 import type { TerminalSettings } from "./ipc";
 import type { DeviceCatalog } from "./devices/deviceCatalog";
@@ -59,7 +60,7 @@ export class Grid {
   private options: GridOptions;
   private model: GridModel;
   private cells: Cell[] = [];
-  private focusedIndex = 0;
+  private readonly focusRing = new PaneFocus<Cell>(() => this.cells);
   // Re-entrancy guard: at most one grid-shape transition may be in flight. A
   // transition has async windows (awaiting `createCell()` / the confirm dialog)
   // during which the toolbar would otherwise stay clickable — see `setPreset`.
@@ -109,7 +110,7 @@ export class Grid {
     this.cells = cells;
     this.container.append(...this.cells.map((c) => c.wrapper));
     this.applyLayout();
-    this.setFocus(0, false);
+    this.focusRing.set(0, false);
   }
 
   /** Re-render the toolbar and every pane's chrome in the current locale
@@ -183,7 +184,7 @@ export class Grid {
   /** Where a library command goes: every connected pane while broadcasting,
    * else the focused pane when it is connected. */
   commandTargets(): TerminalPane[] {
-    const cells = this.broadcast ? this.cells : this.cells.slice(this.focusedIndex, this.focusedIndex + 1);
+    const cells = this.broadcast ? this.cells : this.focusRing.focusedCells();
     return cells.map((cell) => cell.pane).filter((pane) => pane.isConnected());
   }
 
@@ -261,7 +262,7 @@ export class Grid {
 
     this.applyLayout();
     this.updateToolbarActive();
-    this.setFocus(Math.min(this.focusedIndex, this.cells.length - 1), false);
+    this.focusRing.keep(false);
   }
 
   /** Tears down the cells at `indices` (disposes listeners/observers and
@@ -335,7 +336,7 @@ export class Grid {
 
   /** Focus this grid's currently-focused pane (used when its tab is shown). */
   focus(): void {
-    this.setFocus(this.focusedIndex, true);
+    this.focusRing.keep(true);
   }
 
   /**
@@ -424,8 +425,7 @@ export class Grid {
     container.append(...this.cells.map((c) => c.wrapper));
     this.applyLayout();
     this.updateToolbarActive();
-    this.focusedIndex = 0;
-    this.setFocus(0, false);
+    this.focusRing.set(0, false);
   }
 
   /** Disposes every current pane (closing any live session) and clears the grid. */
@@ -488,41 +488,11 @@ export class Grid {
       // Referencing `pane` here is safe: the callback only ever runs after this
       // `const` has been initialised (once a live terminal emits input).
       onInput: (data) => this.onPaneInput(pane, data),
+      isFocusedPane: () => this.focusRing.isFocused(wrapper),
     });
-    wrapper.addEventListener("mousedown", (event) => this.focusClickedCell(wrapper, event));
+    this.focusRing.watch(wrapper);
     await initOrDispose(pane);
     return { wrapper, pane };
-  }
-
-  /** Clicking a cell focuses it (ring + keyboard focus into the terminal),
-   * unless the click landed on a header control (device select / buttons),
-   * in which case the native control keeps focus. */
-  private focusClickedCell(wrapper: HTMLElement, event: MouseEvent): void {
-    const index = this.indexOfWrapper(wrapper);
-    if (index < 0) return;
-    const onHeaderControl = event.target instanceof HTMLElement && event.target.closest(".pane-header");
-    this.setFocus(index, !onHeaderControl);
-  }
-
-  private indexOfWrapper(wrapper: HTMLElement): number {
-    return this.cells.findIndex((c) => c.wrapper === wrapper);
-  }
-
-  private setFocus(index: number, focusTerminal: boolean): void {
-    if (!this.hasCell(index)) return;
-    this.focusedIndex = index;
-    this.cells.forEach((cell, i) => {
-      cell.wrapper.classList.toggle("grid-cell-focused", i === index);
-    });
-    if (focusTerminal) this.focusPane(index);
-  }
-
-  private hasCell(index: number): boolean {
-    return index >= 0 && index < this.cells.length;
-  }
-
-  private focusPane(index: number): void {
-    this.cells[index]?.pane.focus();
   }
 
   /* -------------------------------------------------------------------------

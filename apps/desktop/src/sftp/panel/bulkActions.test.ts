@@ -46,7 +46,7 @@ function setup() {
   const session = new PanelSession();
   session.markConnected("a");
   const clipboard = new MoveClipboard();
-  const state = { dir: "/home" };
+  const state = { dir: "/home", names: [] as string[] };
   const controls = new PanelControls(() => els, session, new DirHistory());
   const list = new EntryList({
     els: () => els,
@@ -55,12 +55,19 @@ function setup() {
   });
   const browser = {
     cwd: () => state.dir,
+    names: () => new Set(state.names),
     place: () => (session.activeDeviceId ? { deviceId: session.activeDeviceId, dir: state.dir } : null),
-    loadDir: vi.fn(async () => {
+    loadDir: vi.fn(async (_path?: string) => {
       controls.setBusy(false);
       return true;
     }),
   };
+  const applyInPlace: DirectoryBrowser["applyInPlace"] = async (place, operation) => {
+    if (!session.isConnectedTo(place.deviceId) || place.dir !== state.dir) return;
+    await operation();
+    await browser.loadDir(place.dir);
+  };
+  Object.assign(browser, { applyInPlace });
   const transfers = { refuseUnsafeNames: vi.fn(() => false), queueBulkItem: vi.fn() };
   const hooks = { notifyError: vi.fn(), notifySuccess: vi.fn(), resync: vi.fn() };
   const bulk = new BulkActions({
@@ -176,7 +183,7 @@ describe("BulkActions", () => {
     list.toggleCheck(1, false);
     bulk.cut();
     state.dir = "/srv";
-    list.render([{ name: "f.txt", kind: "file", size: 9 }]);
+    state.names = ["f.txt"];
     await bulk.paste();
     expect(sftpRename).not.toHaveBeenCalled();
     expect(els.status.textContent).toBe(t("sftp.bulk.partial"));

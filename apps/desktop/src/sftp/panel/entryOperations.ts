@@ -81,8 +81,7 @@ export class EntryOperations {
   private async inPlace(place: RemotePlace, operation: DirOperation, successMessage = ""): Promise<void> {
     if (!this.deps.browser.isAt(place)) return;
     await this.deps.feedback.attempt(async () => {
-      await operation(place.deviceId, place.dir);
-      await this.deps.browser.reload();
+      await this.deps.browser.applyInPlace(place, () => operation(place.deviceId, place.dir));
       if (successMessage) this.deps.feedback.success(successMessage);
     });
   }

@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, vi } from "vitest";
-import { consumeKey, isTopDialog, pushDialog, removeDialog } from "./dialogStack";
+import { consumeKey, isImeKey, isTopDialog, pushDialog, removeDialog } from "./dialogStack";
 
 describe("dialogStack", () => {
   it("treats the newest open dialog as the top one", () => {
@@ -50,5 +50,15 @@ describe("consumeKey", () => {
     expect(later).not.toHaveBeenCalled();
     document.removeEventListener("keydown", first, true);
     document.removeEventListener("keydown", later, true);
+  });
+});
+
+describe("isImeKey", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])("takes %o as the input method's key", (mark) => {
+    expect(isImeKey(new KeyboardEvent("keydown", { key: "Enter", ...mark }))).toBe(true);
+  });
+
+  it("leaves an ordinary key alone", () => {
+    expect(isImeKey(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13 }))).toBe(false);
   });
 });

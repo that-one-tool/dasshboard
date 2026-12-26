@@ -5,7 +5,7 @@
  * "not an answer", so `T` must not include `undefined`.
  */
 
-import { consumeKey, isTopDialog, pushDialog, removeDialog } from "./dialogStack";
+import { consumeKey, isImeKey, isTopDialog, pushDialog, removeDialog } from "./dialogStack";
 
 export interface ModalBehaviour<T> {
   /** The answer for the `cancel` button and an overlay click. */
@@ -47,7 +47,10 @@ export function showModal<T>(root: HTMLElement, behaviour: ModalBehaviour<T>): P
   const full = { keyResult: noAnswer, ...behaviour };
   return new Promise((resolve) => {
     const previouslyFocused = document.activeElement;
-    const onKey = (e: KeyboardEvent): void => answerTopKey(root, full.keyResult(e), e, finish);
+    const onKey = (e: KeyboardEvent): void => {
+      if (isImeKey(e)) return;
+      answerTopKey(root, full.keyResult(e), e, finish);
+    };
     const finish: Finish<T> = (result) => {
       document.removeEventListener("keydown", onKey, true);
       closeModal(root, previouslyFocused);

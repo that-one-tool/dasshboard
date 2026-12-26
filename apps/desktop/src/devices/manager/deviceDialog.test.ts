@@ -153,3 +153,28 @@ describe("DeviceDialog.readValidValues", () => {
     expect(el("#ssh-fields").classList.contains("device-kind-hidden")).toBe(true);
   });
 });
+
+describe("DeviceDialog with an input method", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])("stays open on Enter and Escape marked %o", (mark) => {
+    dialog.open(null, []);
+    for (const key of ["Enter", "Escape"]) {
+      const event = new KeyboardEvent("keydown", { key, cancelable: true, ...mark });
+      el("#device-dialog").dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(el("#device-dialog").classList.contains("dialog-hidden")).toBe(false);
+    }
+  });
+});
+
+describe("DeviceDialog.opening", () => {
+  it("changes on every open and every close", () => {
+    const seen = [dialog.opening];
+    dialog.open("a", [alpha]);
+    seen.push(dialog.opening);
+    dialog.close();
+    seen.push(dialog.opening);
+    dialog.open("a", [alpha]);
+    seen.push(dialog.opening);
+    expect(new Set(seen).size).toBe(4);
+  });
+});

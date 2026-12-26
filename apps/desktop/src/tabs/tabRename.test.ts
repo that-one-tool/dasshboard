@@ -93,3 +93,19 @@ describe("startRename", () => {
     expect(bare.children).toHaveLength(0);
   });
 });
+
+describe("startRename with an input method", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])("leaves Enter and Escape marked %o to it", (mark) => {
+    startRename(button, "Old", onRename);
+    input()!.value = "New";
+    for (const key of ["Enter", "Escape"]) {
+      const event = new KeyboardEvent("keydown", { key, cancelable: true, ...mark });
+      input()!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(input()).not.toBeNull();
+    }
+    expect(onRename).not.toHaveBeenCalled();
+    press("Enter");
+    expect(onRename).toHaveBeenCalledWith("New");
+  });
+});

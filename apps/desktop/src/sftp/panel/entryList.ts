@@ -23,10 +23,6 @@ export class EntryList {
 
   constructor(private readonly deps: EntryListDeps) {}
 
-  names(): string[] {
-    return this.entries.map((entry) => entry.name);
-  }
-
   /** The selected entries, resolved against the rendered listing. */
   selected(): SftpEntry[] {
     return this.selection.selectedIn(this.entries);
@@ -36,6 +32,7 @@ export class EntryList {
     const { list, bulkBar } = this.deps.els();
     this.entries = entries;
     bulkBar.hidden = false;
+    this.selection.keepOnly(entries);
     list.replaceChildren(...this.rows(entries));
     this.updateBulkBar();
   }

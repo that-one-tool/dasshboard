@@ -2,7 +2,7 @@
 //! pane or the broadcast set, persisted to `commands.json` with the shared
 //! atomic-write + corrupt-recovery plumbing.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -90,33 +90,29 @@ pub struct CommandStore {
 }
 
 impl CommandStore {
-    /// A missing file yields no commands; a corrupt one is backed up first.
+    /// A missing file yields no commands; a corrupt one is backed up first; an
+    /// unreadable one is not saved over until it can be read.
     pub fn load(dir: PathBuf) -> Self {
-        let state = atomic_file::read_recovering::<CommandsFile, _>(
-            &dir,
-            COMMANDS_FILE,
-            |file| file.commands,
-            Vec::new,
-        );
-        Self {
-            dir,
-            state: StoreCell::new(state),
-        }
+        let state = StoreCell::from_read(Self::read_from_disk(&dir), Vec::new());
+        Self { dir, state }
     }
 
     /// Re-reads the file, so commands another running instance saved show up
     /// here and survive this instance's next save.
     pub fn reload(&self) {
         let turn = self.state.begin_write();
-        let reread = atomic_file::reread_recovering::<CommandsFile, _>(
-            &self.dir,
+        if let Some(state) = Self::read_from_disk(&self.dir) {
+            turn.commit(state);
+        }
+    }
+
+    fn read_from_disk(dir: &Path) -> Option<Vec<SavedCommand>> {
+        atomic_file::reread_recovering::<CommandsFile, _>(
+            dir,
             COMMANDS_FILE,
             |file| file.commands,
             Vec::new,
-        );
-        if let Some(state) = reread {
-            turn.commit(state);
-        }
+        )
     }
 
     pub fn list(&self) -> Vec<SavedCommand> {
@@ -166,7 +162,8 @@ impl CommandStore {
         &self,
         edit: impl FnOnce(&mut Vec<SavedCommand>) -> Result<(), AppError>,
     ) -> Result<(), AppError> {
-        let turn = self.state.begin_write();
+        let reread = || Self::read_from_disk(&self.dir);
+        let turn = self.state.begin_loaded_write(COMMANDS_FILE, reread)?;
         let mut next = turn.current();
         edit(&mut next)?;
         let file = CommandsFile {

@@ -25,7 +25,7 @@ use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{mpsc, Mutex as TokioMutex};
 
 use dasshboard_lib::known_hosts::{KnownHost, KnownHostsStore};
-use dasshboard_lib::sftp::{SftpManager, SftpParams};
+use dasshboard_lib::sftp::{SftpManager, SftpParams, UploadFailure};
 use dasshboard_lib::ssh::connector::{ConnectTimeouts, SshConnector};
 use dasshboard_lib::ssh::params::{AuthCredentials, JumpHop, KeepaliveConfig, SshTarget};
 use dasshboard_lib::ssh::prompts::{AuthPromptPayload, ConnectPrompter, HostKeyPromptPayload};
@@ -347,18 +347,7 @@ impl russh_sftp::server::Handler for SftpFsHandler {
         pflags: OpenFlags,
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
-        let creating = pflags.contains(OpenFlags::CREATE) || pflags.contains(OpenFlags::WRITE);
-        let path = {
-            let mut fs = self.fs.lock();
-            let path = fs.follow(&norm(&filename));
-            if creating {
-                // create/truncate
-                fs.files.insert(path.clone(), Vec::new());
-            } else if !fs.files.contains_key(&path) {
-                return Err(StatusCode::NoSuchFile);
-            }
-            path
-        };
+        let path = open_file::open_in(&self.fs, &filename, pflags)?;
         let handle = self.fresh_handle();
         self.file_handles.insert(handle.clone(), path);
         Ok(Handle { id, handle })
@@ -1178,24 +1167,22 @@ async fn failed_download_leaves_an_existing_local_target_intact() {
     let manager = manager_with_trust(dir.path(), port, &fp);
     connect(&manager, "dev-1", port).await;
 
-    // A local file the user already has (they'd pick "overwrite" in the dialog).
-    let dst = dir.path().join("precious.txt");
-    std::fs::write(&dst, b"do not lose me").unwrap();
+    let dst = dir.path().join("my.txt");
+    let part = dst.with_extension("txt.part");
+    std::fs::write(&dst, "old").unwrap();
+    std::fs::write(&part, "mine").unwrap();
+    let texts = || [&dst, &part].map(|p| std::fs::read_to_string(p).unwrap());
+    let files = || dir.path().read_dir().unwrap().count();
+    let (count, progress) = (files(), noop_progress());
+    let get = |from| manager.download_to_path("dev-1", from, &dst, &progress);
+    assert!(matches!(get("/no").await, Err(AppError::Sftp(_))));
+    assert_eq!(texts(), ["old", "mine"]);
 
-    // Download a remote path that does not exist → the transfer fails before it
-    // ever touches the local side.
-    let err = manager
-        .download_to_path("dev-1", "/nope.txt", &dst, &noop_progress())
-        .await
-        .unwrap_err();
-    assert!(matches!(err, AppError::Sftp(_)));
-
-    // The pre-existing file is untouched and no scratch file was left behind.
-    assert_eq!(std::fs::read(&dst).unwrap(), b"do not lose me");
-    assert!(
-        !dir.path().join("precious.txt.part").exists(),
-        "the .part scratch file must be cleaned up"
-    );
+    let put = manager.write_file("dev-1", "/new", b"new", &progress);
+    put.await.unwrap();
+    get("/new").await.unwrap();
+    assert_eq!(texts(), ["new", "mine"]);
+    assert_eq!(files(), count);
 
     manager.disconnect("dev-1").await;
 }
@@ -1695,7 +1682,10 @@ async fn a_cancelled_overwrite_never_deletes_the_remote_file() {
         .await
         .unwrap_err();
 
-    assert!(matches!(err, AppError::Cancelled(_)), "got {err:?}");
+    assert!(
+        matches!(err, UploadFailure::MaybeWritten(AppError::Cancelled(_))),
+        "got {err:?}"
+    );
     assert!(manager.remote_exists("dev-1", "/big.conf").await.unwrap());
 
     manager.disconnect("dev-1").await;
@@ -1706,6 +1696,11 @@ async fn a_cancelled_overwrite_never_deletes_the_remote_file() {
  * ------------------------------------------------------------------------- */
 
 use dasshboard_lib::sftp_edit::{EditCheck, EditManager, EditSink, EditUpload};
+
+#[path = "sftp_it/edit_server.rs"]
+mod edit_server;
+#[path = "sftp_it/open_file.rs"]
+mod open_file;
 
 /// Records which edits reported a local change.
 #[derive(Default)]
@@ -1778,37 +1773,6 @@ async fn opening_an_edit_downloads_the_file_under_its_own_name() {
             .mode();
         assert_eq!(mode & 0o077, 0, "edit dir must be private, got {mode:o}");
     }
-
-    manager.disconnect("dev-1").await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn check_tells_unchanged_clean_and_conflict_apart() {
-    let (_dir, manager, edits) = edit_fixture(b"port = 80\n").await;
-    let id = open_edit(&manager, &edits).await;
-    let local = edits.local_path(&id).unwrap();
-
-    assert_eq!(
-        edits.check(&manager, &id).await.unwrap(),
-        EditCheck::Unchanged
-    );
-
-    std::fs::write(&local, b"port = 8080\n").unwrap();
-    assert_eq!(edits.check(&manager, &id).await.unwrap(), EditCheck::Clean);
-
-    manager
-        .write_file(
-            "dev-1",
-            "/etc/app.conf",
-            b"changed by someone else\n",
-            &noop_progress(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        edits.check(&manager, &id).await.unwrap(),
-        EditCheck::Conflict
-    );
 
     manager.disconnect("dev-1").await;
 }

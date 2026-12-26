@@ -268,7 +268,7 @@ export const de: Messages = {
 	"devices.imported.one": "{count} Gerät importiert",
 	"devices.imported.other": "{count} Geräte importiert",
 	"devices.importRisks.title": "Importierte Einstellungen prüfen",
-	"devices.importRisks.lead": "Einige Geräte in dieser Datei haben Einstellungen, die auf diesem Computer wirken:",
+	"devices.importRisks.lead": "Einige Geräte in dieser Datei haben Einstellungen, die auf diesem Computer wirken oder Befehle auf Ihren Servern ausführen:",
 	"devices.importRisks.advice": "Importieren Sie nur Dateien aus einer vertrauenswürdigen Quelle.",
 	"devices.importRisks.confirm": "Importieren",
 	"devices.importRisks.more.one": "…und {count} weiteres Gerät",
@@ -282,6 +282,7 @@ export const de: Messages = {
 	"devices.importRisk.networkSerialPort": "serieller Port auf einer Netzwerkfreigabe",
 	"devices.importRisk.networkShellDir": "startet in einem Netzwerkordner",
 	"devices.importRisk.replacesForwards": "ersetzt ein gespeichertes Gerät, daher können seine Weiterleitungen wie zuvor starten",
+	"devices.importRisk.serverSnippet": "tippt beim Öffnen Befehle in die Shell des Servers",
 	"devices.importRisk.trustedX11Forwarding": "vertrauenswürdige X11-Weiterleitung (der Server kann Ihre Tastatureingaben und Ihren Bildschirm lesen)",
 	"devices.importRisk.untrustedX11Forwarding": "nicht vertrauenswürdige X11-Weiterleitung (der Server kann Fenster auf Ihrem Bildschirm öffnen)",
 	"devices.importedSsh.one": "{count} Gerät aus SSH-Konfiguration importiert",
@@ -552,6 +553,11 @@ export const de: Messages = {
 	"sftp.edit.conflict.overwrite": "Serverkopie überschreiben",
 	"sftp.edit.conflict.discard": "Meine Änderungen verwerfen",
 	"sftp.edit.conflict.later": "Später",
+	"sftp.recovered.title": "Nicht hochgeladene Änderungen",
+	"sftp.recovered.lead": "DaSSHboard wurde beendet, bevor diese bearbeiteten Dateien den Server erreicht haben. Die Kopien bleiben in {folder}, bis Sie sie löschen:",
+	"sftp.recovered.more.one": "…und {count} weitere Datei",
+	"sftp.recovered.more.other": "…und {count} weitere Dateien",
+	"sftp.recovered.show": "Ordner anzeigen",
 
 	/* -- trusted hosts dialog ----------------------------------------------- */
 	"knownHosts.title": "Vertrauenswürdige Hosts",

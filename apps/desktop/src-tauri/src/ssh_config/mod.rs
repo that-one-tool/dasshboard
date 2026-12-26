@@ -33,6 +33,7 @@
 //! fills it in later by editing the device. Nothing is ever written to the
 //! keyring by an import.
 
+mod config_line;
 mod export;
 mod import;
 mod jump_spec;

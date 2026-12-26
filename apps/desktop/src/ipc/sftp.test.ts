@@ -21,6 +21,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 import {
 	sftpBookmarkAdd,
 	sftpBookmarkRemove,
+	sftpDisconnect,
+	sftpDisconnectKeepingEdits,
 } from "./sftp";
 
 import { isLocalConfigWriteRecent } from "./invoke";
@@ -46,5 +48,15 @@ describe("bookmark echo suppression", () => {
 		vi.setSystemTime(1_600_000);
 		await sftpBookmarkRemove("dev-1", "/etc");
 		expect(isLocalConfigWriteRecent()).toBe(true);
+	});
+});
+
+describe("disconnect", () => {
+	it("asks to keep the edits only through the keeping variant", async () => {
+		invokeMock.mockResolvedValue(undefined);
+		await sftpDisconnectKeepingEdits("dev-1");
+		expect(invokeMock).toHaveBeenLastCalledWith("sftp_disconnect", { deviceId: "dev-1", keepEdits: true });
+		await sftpDisconnect("dev-1");
+		expect(invokeMock).toHaveBeenLastCalledWith("sftp_disconnect", { deviceId: "dev-1" });
 	});
 });

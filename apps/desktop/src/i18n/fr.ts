@@ -267,7 +267,7 @@ export const fr: Messages = {
 	"devices.imported.one": "{count} appareil importé",
 	"devices.imported.other": "{count} appareils importés",
 	"devices.importRisks.title": "Vérifier les réglages importés",
-	"devices.importRisks.lead": "Certains appareils de ce fichier ont des réglages qui agissent sur cet ordinateur :",
+	"devices.importRisks.lead": "Certains appareils de ce fichier ont des réglages qui agissent sur cet ordinateur ou exécutent des commandes sur vos serveurs :",
 	"devices.importRisks.advice": "N'importez qu'un fichier provenant d'une source de confiance.",
 	"devices.importRisks.confirm": "Importer",
 	"devices.importRisks.more.one": "…et {count} autre appareil",
@@ -281,6 +281,7 @@ export const fr: Messages = {
 	"devices.importRisk.networkSerialPort": "port série sur un partage réseau",
 	"devices.importRisk.networkShellDir": "démarre dans un dossier réseau",
 	"devices.importRisk.replacesForwards": "remplace un appareil enregistré : ses redirections peuvent démarrer comme avant",
+	"devices.importRisk.serverSnippet": "tape des commandes dans le shell du serveur à son ouverture",
 	"devices.importRisk.trustedX11Forwarding": "transfert X11 approuvé (le serveur peut lire vos frappes et votre écran)",
 	"devices.importRisk.untrustedX11Forwarding": "transfert X11 non approuvé (le serveur peut ouvrir des fenêtres sur votre écran)",
 	"devices.importedSsh.one": "{count} appareil importé depuis la config SSH",
@@ -551,6 +552,11 @@ export const fr: Messages = {
 	"sftp.edit.conflict.overwrite": "Écraser la copie du serveur",
 	"sftp.edit.conflict.discard": "Abandonner mes modifications",
 	"sftp.edit.conflict.later": "Plus tard",
+	"sftp.recovered.title": "Modifications non envoyées",
+	"sftp.recovered.lead": "DaSSHboard s'est fermé avant que ces fichiers modifiés n'atteignent le serveur. Les copies restent dans {folder} jusqu'à ce que vous les supprimiez :",
+	"sftp.recovered.more.one": "…et {count} autre fichier",
+	"sftp.recovered.more.other": "…et {count} autres fichiers",
+	"sftp.recovered.show": "Afficher le dossier",
 
 	/* -- trusted hosts dialog ----------------------------------------------- */
 	"knownHosts.title": "Hôtes de confiance",

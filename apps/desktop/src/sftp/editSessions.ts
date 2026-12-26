@@ -15,6 +15,7 @@ import {
   sftpEditCheck,
   sftpEditClose,
   sftpEditDiscard,
+  sftpEditIds,
   sftpEditLaunch,
   sftpEditOpen,
   sftpEditUpload,
@@ -87,7 +88,21 @@ export class EditSessions {
 
   /** Edits of a device whose saved changes are not (yet) on the remote. */
   unsyncedCount(deviceId: string): number {
-    return this.forDevice(deviceId).filter((e) => e.status !== "synced").length;
+    return this.unsynced(deviceId).length;
+  }
+
+  /** Forget the edits the backend no longer holds: an update install that
+   * failed may have ended them. A failed lookup forgets none. */
+  async forgetEnded(): Promise<void> {
+    const shown = [...this.edits.keys()];
+    if (shown.length === 0) return;
+    const open = await sftpEditIds().catch(() => shown);
+    this.forget(shown.filter((editId) => !open.includes(editId)));
+  }
+
+  /** Sync the saves that waited for a connection, one after the other. */
+  async syncUnsynced(deviceId: string): Promise<void> {
+    for (const { info } of this.unsynced(deviceId)) await this.handleChange(info.editId);
   }
 
   /** Open `remotePath` for editing, or bring its editor back when it already is. */
@@ -131,12 +146,24 @@ export class EditSessions {
   }
 
   /** Forget a device's edits: its connection is closing, and the backend ends
-   * them with it. An open still in flight is dropped when it lands. */
-  closeDevice(deviceId: string): void {
+   * them with it. An open still in flight is dropped when it lands. Returns the
+   * ids of the edits forgotten. */
+  closeDevice(deviceId: string): string[] {
     this.generations.set(deviceId, this.generationOf(deviceId) + 1);
     const ids = this.forDevice(deviceId).map((e) => e.info.editId);
-    for (const id of ids) this.edits.delete(id);
-    if (ids.length > 0) this.hooks.onChange();
+    this.forget(ids);
+    return ids;
+  }
+
+  /** End the edits a device kept without a connection, which therefore won't
+   * end them. */
+  async endDevice(deviceId: string): Promise<void> {
+    await Promise.all(this.closeDevice(deviceId).map((editId) => this.closeQuietly(editId)));
+  }
+
+  private forget(editIds: string[]): void {
+    for (const editId of editIds) this.edits.delete(editId);
+    if (editIds.length > 0) this.hooks.onChange();
   }
 
   private async openOnce(deviceId: string, remotePath: string, name: string): Promise<void> {
@@ -170,17 +197,17 @@ export class EditSessions {
       run: () => sftpEditOpen(deviceId, remotePath),
     });
     if (!info) return;
-    if (generation !== this.generationOf(deviceId)) return this.dropStale(info.editId);
+    if (generation !== this.generationOf(deviceId)) return this.closeQuietly(info.editId);
     this.edits.set(info.editId, { info, status: "synced", again: false });
     this.hooks.onChange();
   }
 
-  /** End an edit that finished opening after its device closed. */
-  private async dropStale(editId: string): Promise<void> {
+  /** End an edit nothing shows any more. */
+  private async closeQuietly(editId: string): Promise<void> {
     try {
       await sftpEditClose(editId);
     } catch {
-      // The backend already ended it along with the connection.
+      // The backend already ended it.
     }
   }
 
@@ -287,6 +314,10 @@ export class EditSessions {
 
   private find(deviceId: string, remotePath: string): EditEntry | undefined {
     return this.forDevice(deviceId).find((e) => e.info.remotePath === remotePath);
+  }
+
+  private unsynced(deviceId: string): EditEntry[] {
+    return this.forDevice(deviceId).filter((e) => e.status !== "synced");
   }
 
   private forDevice(deviceId: string): EditEntry[] {

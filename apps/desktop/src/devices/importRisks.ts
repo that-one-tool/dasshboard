@@ -1,6 +1,6 @@
 /**
  * The confirmation text for a devices import whose file carries settings that
- * act on this machine (see `previewDevicesImport`). Device names come from the
+ * act on this machine or a server (see `previewDevicesImport`). Device names come from the
  * file, so each is flattened to one line: a name can't fake another entry.
  */
 
@@ -21,6 +21,7 @@ const RISK_LABELS: Record<ImportRisk, MessageKey> = {
   networkSerialPort: "devices.importRisk.networkSerialPort",
   networkShellDir: "devices.importRisk.networkShellDir",
   replacesForwards: "devices.importRisk.replacesForwards",
+  serverSnippet: "devices.importRisk.serverSnippet",
   trustedX11Forwarding: "devices.importRisk.trustedX11Forwarding",
   untrustedX11Forwarding: "devices.importRisk.untrustedX11Forwarding",
 };

@@ -1,16 +1,17 @@
 /** @vitest-environment happy-dom */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const h = vi.hoisted(() => ({ live: ["a"] as string[], confirmed: true }));
+const h = vi.hoisted(() => ({ live: ["a"] as string[], confirmed: true, edits: false }));
 
 vi.mock("../../ipc", () => ({
   sftpConnect: vi.fn(async () => "/home/j"),
   sftpDisconnect: vi.fn(async () => {}),
   sftpConnectedDevices: vi.fn(async () => h.live),
+  sftpDisconnectKeepingEdits: vi.fn(async () => {}),
 }));
 vi.mock("../../ui/confirm", () => ({ confirm: vi.fn(async () => h.confirmed) }));
 
-import { sftpConnect, sftpConnectedDevices, sftpDisconnect } from "../../ipc";
+import { sftpConnect, sftpConnectedDevices, sftpDisconnect, sftpDisconnectKeepingEdits } from "../../ipc";
 import { confirm } from "../../ui/confirm";
 import { t } from "../../i18n";
 import { DirHistory } from "./dirHistory";
@@ -31,6 +32,7 @@ function setup(unsynced = 0) {
     history,
     feedback: new PanelFeedback(hooks),
     unsyncedEdits: vi.fn(() => unsynced),
+    hasEdits: vi.fn(() => h.edits),
     onConnected: vi.fn(async () => {}),
     onReleased: vi.fn(),
     showDisconnected: vi.fn(),
@@ -57,6 +59,7 @@ describe("PanelConnection", () => {
   beforeEach(() => {
     h.live = ["a"];
     h.confirmed = true;
+    h.edits = false;
     vi.clearAllMocks();
   });
 
@@ -97,7 +100,7 @@ describe("PanelConnection", () => {
     await connection.select("a");
     await connection.select("b");
     expect(sftpDisconnect).toHaveBeenCalledWith("a");
-    expect(deps.onReleased).toHaveBeenCalledWith("a");
+    expect(deps.onReleased).toHaveBeenCalledWith("a", false);
     expect(sftpConnect).toHaveBeenLastCalledWith("b");
   });
 
@@ -303,7 +306,7 @@ describe("PanelConnection", () => {
   it("disconnectActive is best-effort and safe while disconnected", async () => {
     const { deps, connection } = setup();
     await connection.disconnectActive();
-    expect(deps.onReleased).toHaveBeenCalledWith(null);
+    expect(deps.onReleased).toHaveBeenCalledWith(null, false);
     expect(sftpDisconnect).not.toHaveBeenCalled();
 
     await connection.select("a");
@@ -323,22 +326,71 @@ describe("PanelConnection", () => {
     expect(confirm).toHaveBeenCalledWith(t("sftp.edit.disconnectConfirm.one", { count: 1 }));
   });
 
-  it("resync drops a connection the backend lost, and keeps a live one", async () => {
+  it("dropLost drops a connection the backend lost, and keeps a live one", async () => {
     const { session, connection } = setup();
     await connection.select("a");
-    await connection.resync();
+    await connection.dropLost();
     expect(session.activeDeviceId).toBe("a");
     vi.mocked(sftpConnectedDevices).mockRejectedValueOnce(new Error("busy"));
-    await connection.resync();
+    await connection.dropLost();
     expect(session.activeDeviceId).toBe("a");
     h.live = [];
-    await connection.resync();
+    await connection.dropLost();
     expect(session.activeDeviceId).toBeNull();
   });
 
-  it("resync does nothing while disconnected", async () => {
+  it("dropLost does nothing while disconnected", async () => {
     const { connection } = setup();
-    await connection.resync();
+    await connection.dropLost();
     expect(sftpConnectedDevices).not.toHaveBeenCalled();
+  });
+
+  async function connectedThenLost(edits: boolean) {
+    h.edits = edits;
+    const panel = setup();
+    await panel.connection.select("a");
+    h.live = [];
+    return panel;
+  }
+
+  it("dropLost keeps the edits of a lost connection", async () => {
+    const { session, deps, connection } = await connectedThenLost(true);
+    await connection.dropLost();
+    expect(session.activeDeviceId).toBeNull();
+    expect(deps.onReleased).toHaveBeenCalledWith("a", true);
+    expect(sftpDisconnectKeepingEdits).toHaveBeenCalledExactlyOnceWith("a");
+    expect(sftpDisconnect).not.toHaveBeenCalled();
+    expect(deps.showDisconnected).toHaveBeenCalled();
+  });
+
+  it("dropLost closes a lost connection without edits as usual", async () => {
+    const { deps, connection } = await connectedThenLost(false);
+    await connection.dropLost();
+    expect(deps.onReleased).toHaveBeenCalledWith("a", false);
+    expect(sftpDisconnect).toHaveBeenCalledExactlyOnceWith("a");
+    expect(sftpDisconnectKeepingEdits).not.toHaveBeenCalled();
+  });
+
+  it("dropLost keeps a connection the backend holds, or cannot be asked about", async () => {
+    const { session, connection } = await connectedThenLost(true);
+    vi.mocked(sftpConnectedDevices).mockRejectedValueOnce(new Error("busy"));
+    await connection.dropLost();
+    h.live = ["a"];
+    await connection.dropLost();
+    expect(session.activeDeviceId).toBe("a");
+  });
+
+  it("a connect landing after the user moved on keeps the device's edits", async () => {
+    h.edits = true;
+    const pending = deferred<string>();
+    vi.mocked(sftpConnect).mockReturnValueOnce(pending.promise);
+    const { session, connection } = setup();
+    const selecting = connection.select("a");
+    await vi.waitFor(() => expect(session.connecting).toBe(true));
+    await connection.disconnectActive();
+    pending.resolve("/home/j");
+    await selecting;
+    expect(sftpDisconnectKeepingEdits).toHaveBeenCalledWith("a");
+    expect(sftpDisconnect).not.toHaveBeenCalled();
   });
 });

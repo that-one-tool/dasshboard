@@ -19,6 +19,7 @@ const alpha = {
   auth: { method: "password" }, forwards: [], tunnelAutoStart: false, proxyJump: null,
   forwardAgent: false, x11Forwarding: "off", autoReconnect: false, tags: [], connectSnippet: null,
 } as Device;
+const bravo = { ...alpha, id: "b", name: "Bravo" } as Device;
 
 let container: HTMLElement;
 let dialog: DeviceDialog;
@@ -96,6 +97,50 @@ describe("DeviceFormActions save", () => {
   });
 });
 
+describe("DeviceFormActions late save", () => {
+  let landings: (() => void)[];
+
+  beforeEach(() => {
+    landings = [];
+    invokeMock.mockImplementation((command: string) =>
+      command === "save_device" ? new Promise<void>((resolve) => landings.push(resolve)) : Promise.resolve(true),
+    );
+  });
+
+  function saves(): number {
+    return commands().filter((c) => c === "save_device").length;
+  }
+
+  it("leaves a device opened meanwhile as typed, and still reports and reloads", async () => {
+    submit();
+    dialog.close();
+    dialog.open("b", [bravo]);
+    el<HTMLInputElement>("#device-name").value = "typing";
+    landings.shift()?.();
+    await flush();
+    expect(isOpen()).toBe(true);
+    expect(el<HTMLInputElement>("#device-name").value).toBe("typing");
+    expect(feedback.success).toHaveBeenCalledWith("Device saved");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a second device while the first is pending, once per opening", async () => {
+    submit();
+    submit();
+    expect(saves()).toBe(1);
+    dialog.open("b", [bravo]);
+    submit();
+    expect(saves()).toBe(2);
+    landings.shift()?.();
+    await flush();
+    submit();
+    expect(saves()).toBe(2);
+    landings.shift()?.();
+    await flush();
+    expect(isOpen()).toBe(false);
+  });
+});
+
 describe("DeviceFormActions test connection", () => {
   it("shows Testing… while it runs, then restores the button", async () => {
     let finish: (value: unknown) => void = () => {};
@@ -160,5 +205,45 @@ describe("DeviceFormActions agent refresh", () => {
     await flush();
     expect(el("#device-agent-status").textContent).toBe("socket gone");
     expect(el<HTMLButtonElement>("#device-agent-refresh").disabled).toBe(false);
+  });
+});
+
+describe("DeviceFormActions late agent refresh", () => {
+  let settle: { resolve(value: unknown): void; reject(error: unknown): void };
+  const lateKey = { fingerprint: "SHA256:late", comment: "late", algorithm: "ssh-ed25519", isCertificate: false };
+
+  beforeEach(() => {
+    invokeMock.mockImplementation((command: string) =>
+      command === "list_agent_identities"
+        ? new Promise((resolve, reject) => (settle = { resolve, reject }))
+        : Promise.resolve(true),
+    );
+    el<HTMLButtonElement>("#device-agent-refresh").click();
+  });
+
+  function picker(): string[] {
+    return [...el<HTMLSelectElement>("#device-agent-identity").options].map((o) => o.value);
+  }
+
+  function expectUntouched(): void {
+    expect(picker()).toEqual([]);
+    expect(el("#device-agent-status").textContent).toBe("");
+    expect(el<HTMLButtonElement>("#device-agent-refresh").disabled).toBe(false);
+  }
+
+  it.each(["b", "a"])("does not write into the form opened next (device %s)", async (id) => {
+    dialog.close();
+    dialog.open(id, [alpha, bravo]);
+    settle.resolve([lateKey]);
+    await flush();
+    expectUntouched();
+  });
+
+  it("does not write a late failure into the next form", async () => {
+    dialog.close();
+    dialog.open("b", [bravo]);
+    settle.reject({ code: "Agent", message: "socket gone" });
+    await flush();
+    expectUntouched();
   });
 });

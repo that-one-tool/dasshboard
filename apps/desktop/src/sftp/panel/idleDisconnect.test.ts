@@ -7,7 +7,7 @@ import { buildPanelElements } from "./panelElements";
 import { DirHistory } from "./dirHistory";
 import { t } from "../../i18n";
 
-function setup(minutes = 5, hasEdits = false) {
+function setup(minutes = 5, hasEdits = false, transfers = { live: false }) {
   const els = buildPanelElements(document.createElement("aside"));
   const session = new PanelSession();
   session.markConnected("a");
@@ -20,6 +20,7 @@ function setup(minutes = 5, hasEdits = false) {
     controls: new PanelControls(() => els, session, new DirHistory()),
     timeoutMinutes: () => minutes,
     hasEdits: () => hasEdits,
+    hasTransfers: () => transfers.live,
     disconnect,
     showDisconnected,
   });
@@ -58,6 +59,20 @@ describe("IdleDisconnect", () => {
     expect(zero.disconnect).not.toHaveBeenCalled();
     expect(edits.disconnect).not.toHaveBeenCalled();
     expect(offline.disconnect).not.toHaveBeenCalled();
+  });
+
+  it("does not arm while transfers run, and arming again after them does", async () => {
+    const transfers = { live: false };
+    const { disconnect, idle } = setup(5, false, transfers);
+    idle.arm();
+    transfers.live = true;
+    idle.arm();
+    await elapse(60 * 60_000);
+    expect(disconnect).not.toHaveBeenCalled();
+    transfers.live = false;
+    idle.arm();
+    await elapse(5 * 60_000);
+    expect(disconnect).toHaveBeenCalledOnce();
   });
 
   it("clear stops the countdown", async () => {

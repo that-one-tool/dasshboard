@@ -86,3 +86,18 @@ describe("openCommandDialog", () => {
     await expect(result).resolves.toEqual({ id: "", name: "Up", text: "uptime", run: true });
   });
 });
+
+describe("openCommandDialog with an input method", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])("leaves Enter and Escape marked %o to it", async (mark) => {
+    const result = openCommandDialog(blank);
+    fill("Up", "uptime", true);
+    for (const key of ["Enter", "Escape"]) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mark });
+      field(".command-name-input").dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.querySelector(".command-dialog")).not.toBeNull();
+    }
+    press("Enter", field(".command-name-input"));
+    await expect(result).resolves.toMatchObject({ name: "Up" });
+  });
+});

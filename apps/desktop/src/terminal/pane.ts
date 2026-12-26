@@ -35,6 +35,7 @@ import { PaneRecording } from "./pane/paneRecording";
 import { StatusChip } from "./pane/statusChip";
 import { TerminalView, type TerminalKey } from "./pane/terminalView";
 import { saveOutputFile } from "./pane/outputFile";
+import { mayTakeFocus } from "./pane/focusOnConnect";
 import { requireEl } from "../ui/dom";
 import { deviceEndpoint } from "../devices/deviceEndpoint";
 
@@ -72,6 +73,8 @@ export interface TerminalPaneOptions {
    * straight to the PTY and never re-enter here, so there is no echo loop.
    */
   onInput?: (data: string) => void;
+  /** Absent: a pane on its own. */
+  isFocusedPane?: () => boolean;
 }
 
 export class TerminalPane {
@@ -206,7 +209,7 @@ export class TerminalPane {
   private makeClipboard(): PaneClipboard {
     return new PaneClipboard(requireEl<HTMLElement>(this.root, ".pane-terminal"), {
       selection: () => this.view.selection(),
-      canPaste: () => this.connection.state().connected && this.view.isOpen(),
+      pasteSession: () => (this.view.isOpen() ? this.connection.inputSessionId() : null),
       paste: (text) => this.view.paste(text),
     });
   }
@@ -288,7 +291,7 @@ export class TerminalPane {
   /** Pushes the size: the backend drops resizes sent while connecting (e.g.
    * the startup layout settling). */
   private onConnected(): void {
-    this.view.focus();
+    if (mayTakeFocus(this.root, this.options.isFocusedPane)) this.view.focus();
     this.syncSize();
   }
 

@@ -60,7 +60,7 @@ interface GridInternals {
   broadcast: boolean;
   toggleBroadcast(): void;
   onPaneInput(source: TerminalPane, data: string): void;
-  setFocus(index: number, focusTerminal: boolean): void;
+  focusRing: Grid["focusRing"];
 }
 
 function internals(grid: Grid): GridInternals {
@@ -288,7 +288,7 @@ describe("Grid command targets", () => {
     const [paneA, paneB] = panes as [TerminalPane, TerminalPane];
     paneA.isConnected = () => true;
     paneB.isConnected = () => true;
-    gi.setFocus(1, false);
+    gi.focusRing.set(1, false);
     expect(grid.commandTargets()).toEqual([paneB]);
     paneB.isConnected = () => false;
     expect(grid.commandTargets()).toEqual([]);

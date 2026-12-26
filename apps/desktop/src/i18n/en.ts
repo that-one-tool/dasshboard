@@ -273,7 +273,7 @@ export const en = {
 	"devices.imported.one": "Imported {count} device",
 	"devices.imported.other": "Imported {count} devices",
 	"devices.importRisks.title": "Review imported settings",
-	"devices.importRisks.lead": "Some devices in this file have settings that act on this computer:",
+	"devices.importRisks.lead": "Some devices in this file have settings that act on this computer or run commands on your servers:",
 	"devices.importRisks.advice": "Only import a file from a source you trust.",
 	"devices.importRisks.confirm": "Import",
 	"devices.importRisks.more.one": "…and {count} more device",
@@ -287,6 +287,7 @@ export const en = {
 	"devices.importRisk.networkSerialPort": "serial port on a network share",
 	"devices.importRisk.networkShellDir": "starts in a network folder",
 	"devices.importRisk.replacesForwards": "replaces a saved device, so its forwards may start as before",
+	"devices.importRisk.serverSnippet": "types commands into the server's shell when it opens",
 	"devices.importRisk.trustedX11Forwarding": "trusted X11 forwarding (the server can read your keystrokes and screen)",
 	"devices.importRisk.untrustedX11Forwarding": "untrusted X11 forwarding (the server can open windows on your screen)",
 	"devices.importedSsh.one": "Imported {count} device from SSH config",
@@ -557,6 +558,11 @@ export const en = {
 	"sftp.edit.conflict.overwrite": "Overwrite the server copy",
 	"sftp.edit.conflict.discard": "Discard my changes",
 	"sftp.edit.conflict.later": "Not now",
+	"sftp.recovered.title": "Edits that were not uploaded",
+	"sftp.recovered.lead": "DaSSHboard closed before these edited files reached the server. The copies stay in {folder} until you delete them:",
+	"sftp.recovered.more.one": "…and {count} more file",
+	"sftp.recovered.more.other": "…and {count} more files",
+	"sftp.recovered.show": "Show folder",
 
 	/* -- trusted hosts dialog (settings/knownHostsDialog.ts) ---------------- */
 	"knownHosts.title": "Trusted hosts",

@@ -48,6 +48,11 @@ export class EntrySelection {
     this.anchor = -1;
   }
 
+  /** Drop the names not among `entries`. */
+  keepOnly(entries: readonly SftpEntry[]): void {
+    this.selected = new Set(this.selectedIn(entries).map((e) => e.name));
+  }
+
   /** Rows were reordered: the anchor's index no longer means the same row. */
   forgetAnchor(): void {
     this.anchor = -1;

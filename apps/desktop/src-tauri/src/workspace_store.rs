@@ -39,16 +39,14 @@ impl WorkspaceStore {
     /// caller: a missing file yields the empty state (no tabs → the frontend
     /// falls back to the default/last profile), and a corrupt file is backed up
     /// to `workspace_state.json.corrupt-<unix-seconds>` before starting empty.
+    /// An unreadable file is not saved over until it can be read.
     pub fn load(dir: PathBuf) -> Self {
-        let state = Self::read_from_disk(&dir);
-        WorkspaceStore {
-            dir,
-            state: StoreCell::new(state),
-        }
+        let state = StoreCell::from_read(Self::read_from_disk(&dir), WorkspaceState::empty());
+        WorkspaceStore { dir, state }
     }
 
-    fn read_from_disk(dir: &Path) -> WorkspaceState {
-        atomic_file::read_recovering::<WorkspaceFile, _>(
+    fn read_from_disk(dir: &Path) -> Option<WorkspaceState> {
+        atomic_file::reread_recovering::<WorkspaceFile, _>(
             dir,
             WORKSPACE_FILE,
             |file| file.state,
@@ -67,7 +65,8 @@ impl WorkspaceStore {
     /// diverges memory from disk.
     pub fn save(&self, state: WorkspaceState) -> Result<(), AppError> {
         state.validate()?;
-        let turn = self.state.begin_write();
+        let reread = || Self::read_from_disk(&self.dir);
+        let turn = self.state.begin_loaded_write(WORKSPACE_FILE, reread)?;
         self.persist(&state)?;
         turn.commit(state);
         Ok(())

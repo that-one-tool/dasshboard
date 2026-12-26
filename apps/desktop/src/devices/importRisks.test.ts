@@ -30,6 +30,12 @@ describe("importRiskMessage", () => {
     expect(lines.some((l) => l.includes("Kiosk") && l.includes("keystrokes"))).toBe(false);
   });
 
+  it("says which device would type commands on its server", () => {
+    const message = importRiskMessage([device("Prod", ["serverSnippet"])]);
+
+    expect(message).toContain("• Prod: types commands into the server's shell when it opens");
+  });
+
   it("keeps a device name with line breaks on one line", () => {
     const message = importRiskMessage([device("Evil\n• Fake: fine", ["localSnippet"])]);
 

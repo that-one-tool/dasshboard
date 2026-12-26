@@ -13,8 +13,8 @@ export async function exportDevices(path: string): Promise<number> {
   return invokeChecked<number>("export_devices", { path });
 }
 
-/** A setting an imported device would act with on this machine (mirrors
- * `transfer::ImportRisk`). */
+/** A setting an imported device would act with on this machine or a
+ * server (mirrors `transfer::ImportRisk`). */
 export type ImportRisk =
   | "agentForwarding"
   | "autoStartForwards"
@@ -25,6 +25,7 @@ export type ImportRisk =
   | "networkSerialPort"
   | "networkShellDir"
   | "replacesForwards"
+  | "serverSnippet"
   | "trustedX11Forwarding"
   | "untrustedX11Forwarding";
 

@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::atomic_file;
 use crate::error::AppError;
 use crate::profile::Profile;
-use crate::store_cell::StoreCell;
+use crate::store_cell::{StoreCell, WriteTurn};
 
 const PROFILES_FILE: &str = "profiles.json";
 /// 2 = multi-tab profiles (`tabs`); version-1 profiles (one top-level `grid` +
@@ -59,25 +59,23 @@ pub struct ProfileStore {
 impl ProfileStore {
     /// Loads `dir/profiles.json`. Never panics and never returns an error to
     /// the caller:
-    /// - missing file → empty store, `defaultProfileId: None` (the file is
-    ///   created on first save);
-    /// - unreadable/corrupt file → the bad file is renamed to
-    ///   `profiles.json.corrupt-<unix-seconds>` (best effort; a failure to
-    ///   back it up is logged, not fatal) and the store starts empty.
+    /// - missing file → empty store, no default (created on first save);
+    /// - corrupt → backed up, empty store;
+    /// - unreadable → empty store, never saved over unread.
     ///
     /// A version-1 file is rewritten in the current format right away (best
     /// effort, logged), so the conversion — and `migrated_from_v1` — happens
     /// on one launch only.
     pub fn load(dir: PathBuf) -> Self {
-        let state = Self::read_from_disk(&dir).unwrap_or_default();
-        if state.migrated_from_v1 {
-            if let Err(err) = write_file(&dir, &state) {
+        let read = Self::read_from_disk(&dir);
+        if let Some(state) = read.as_ref().filter(|state| state.migrated_from_v1) {
+            if let Err(err) = write_file(&dir, state) {
                 crate::app_log::error(format!("failed to convert {PROFILES_FILE}: {err}"));
             }
         }
         ProfileStore {
             dir,
-            state: StoreCell::new(state),
+            state: StoreCell::from_read(read, Default::default()),
         }
     }
 
@@ -93,9 +91,8 @@ impl ProfileStore {
         }
     }
 
-    /// Reads and parses `dir/profiles.json` into a [`ProfilesState`], applying
-    /// the missing-file and corrupt-file recovery shared by `load` and `reload`
-    /// (see [`atomic_file::reread_recovering`]); `None` when unreadable.
+    /// The read shared by `load`, `reload` and saving (see
+    /// [`atomic_file::reread_recovering`]); `None` when unreadable.
     fn read_from_disk(dir: &Path) -> Option<ProfilesState> {
         atomic_file::reread_recovering::<ProfilesFile, _>(
             dir,
@@ -107,6 +104,11 @@ impl ProfileStore {
             },
             ProfilesState::default,
         )
+    }
+
+    fn begin_save(&self) -> Result<WriteTurn<'_, ProfilesState>, AppError> {
+        let reread = || Self::read_from_disk(&self.dir);
+        self.state.begin_loaded_write(PROFILES_FILE, reread)
     }
 
     /// All profiles plus the current default id (SPEC.md §5 `list_profiles`).
@@ -132,7 +134,7 @@ impl ProfileStore {
         // Persist-then-commit (mirrors `DeviceStore::upsert`): mutate a local
         // copy of the profile list, persist it, and only make it current
         // once `persist()` succeeds.
-        let turn = self.state.begin_write();
+        let turn = self.begin_save()?;
         let current = turn.current();
         let mut profiles = current.profiles.clone();
         match profiles.iter_mut().find(|p| p.id == profile.id) {
@@ -154,7 +156,7 @@ impl ProfileStore {
     /// default, `defaultProfileId` is cleared to `null` (SPEC.md §5) so it
     /// never dangles.
     pub fn delete(&self, id: &str) -> Result<(), AppError> {
-        let turn = self.state.begin_write();
+        let turn = self.begin_save()?;
         let current = turn.current();
         let index = current
             .profiles
@@ -187,7 +189,7 @@ impl ProfileStore {
     /// the default at it, so there's no legitimate case for setting a
     /// default to an id that doesn't exist yet.
     pub fn set_default(&self, profile_id: Option<String>) -> Result<(), AppError> {
-        let turn = self.state.begin_write();
+        let turn = self.begin_save()?;
         let current = turn.current();
         if let Some(id) = &profile_id {
             if !current.profiles.iter().any(|p| &p.id == id) {
@@ -211,7 +213,7 @@ impl ProfileStore {
     /// so deleting a device that no profile references doesn't rewrite
     /// `profiles.json` (or create it) needlessly.
     pub fn clear_device(&self, device_id: &str) -> Result<(), AppError> {
-        let turn = self.state.begin_write();
+        let turn = self.begin_save()?;
         let current = turn.current();
         let mut profiles = current.profiles.clone();
         let mut changed = false;

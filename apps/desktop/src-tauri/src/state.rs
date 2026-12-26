@@ -56,9 +56,10 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Whether any shell session, tunnel or SFTP connection is live.
+    /// Whether quitting has something to close: a live shell session, tunnel or
+    /// SFTP connection, or an open edit whose copy may need keeping.
     pub fn has_live_sessions(&self) -> bool {
-        self.live_session_count() > 0
+        self.live_session_count() > 0 || self.edit_manager.has_edits()
     }
 
     /// Number of live shell sessions, tunnels and SFTP connections — everything
@@ -75,10 +76,11 @@ impl AppState {
     /// without a close event). Every SSH goodbye is bounded by
     /// `SshConnection::close` (`ssh/close.rs`).
     pub async fn shutdown_live_sessions(&self) {
+        // First: local, so no slow goodbye delays keeping the unsent edits.
+        self.edit_manager.close_all().await;
         self.sessions.disconnect_all().await;
         // Release every bound local listener.
         self.tunnel_manager.stop_all().await;
-        self.edit_manager.close_all();
         self.sftp_manager.disconnect_all().await;
     }
 }

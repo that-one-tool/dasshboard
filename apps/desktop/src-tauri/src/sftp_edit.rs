@@ -23,13 +23,25 @@ use std::hash::Hasher;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 
 use crate::error::AppError;
-use crate::sftp::{RemoteStamp, SftpManager};
+use crate::sftp::SftpManager;
+
+mod close;
+#[cfg(test)]
+pub(crate) mod close_tests;
+mod edit_dir;
+mod recovery;
+mod sync;
+
+pub use edit_dir::sweep_stale_copies;
+use edit_dir::EditDir;
+pub use recovery::{RecoveredEdits, RecoveredFile, RecoveredNotice};
+use sync::{remote_moved, upload_snapshot, Baseline};
 
 /// Coalesces the burst of events one save produces (write + rename + chmod)
 /// into one notification.
@@ -43,9 +55,6 @@ const FALLBACK_NAME: &str = "file";
 const COPY_DIR: &str = "copy";
 const DOWNLOAD_SCRATCH: &str = "download.tmp";
 const UPLOAD_SCRATCH: &str = "upload.tmp";
-/// Locked by the owning instance for as long as the edit lives (see
-/// [`is_in_use`]).
-const LOCK_FILE: &str = "lock";
 
 /// Copies untouched for this long are leftovers of a crash (see
 /// [`sweep_stale_copies`]).
@@ -90,16 +99,6 @@ pub enum EditUpload {
     Conflict,
 }
 
-/// The last point at which the local copy and the remote file were in sync.
-/// `remote` is `None` after an upload that failed or could not be confirmed:
-/// the remote then holds our own (maybe partial) write, so the next save
-/// uploads again instead of reporting a conflict.
-#[derive(Debug, Clone, Copy)]
-struct Baseline {
-    remote: Option<RemoteStamp>,
-    digest: u64,
-}
-
 /// A downloaded or about-to-be-uploaded snapshot: a scratch file beside the
 /// watched folder, and the digest of exactly its bytes.
 struct Snapshot {
@@ -117,69 +116,17 @@ struct EditSession {
 }
 
 impl EditSession {
-    fn baseline(&self) -> Baseline {
-        *self.baseline.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    fn set_baseline(&self, baseline: Baseline) {
-        *self.baseline.lock().unwrap_or_else(|p| p.into_inner()) = baseline;
-    }
-
-    fn forget_remote(&self) {
-        self.baseline
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remote = None;
-    }
-
     fn scratch(&self, name: &str) -> PathBuf {
         self.dir.path.join(name)
     }
 }
 
-/// An edit's private directory: locked while the edit lives, so another
-/// instance's startup sweep leaves it alone, and removed with it — also when
-/// setting the edit up fails.
-struct EditDir {
-    path: PathBuf,
-    /// Released before the directory is removed: Windows can't remove a
-    /// folder holding an open file.
-    lock: Option<std::fs::File>,
-}
-
-impl EditDir {
-    fn create(path: PathBuf) -> Result<Self, AppError> {
-        create_private_dir(&path.join(COPY_DIR))?;
-        let lock = lock_edit_dir(&path);
-        Ok(Self { path, lock })
-    }
-}
-
-impl Drop for EditDir {
-    fn drop(&mut self) {
-        drop(self.lock.take());
-        remove_logged(&self.path);
-    }
-}
-
-/// Best effort: on a filesystem without locks the edit still works, only
-/// unprotected from a sweep (which needs it untouched for a day anyway).
-fn lock_edit_dir(dir: &Path) -> Option<std::fs::File> {
-    let file = std::fs::File::create(dir.join(LOCK_FILE)).ok()?;
-    let _ = file.try_lock();
-    Some(file)
-}
-
-/// Whether a running instance holds the edit directory's lock. A crash
-/// releases it, so a crash's leftovers read as not in use.
-fn is_in_use(dir: &Path) -> bool {
-    std::fs::File::open(dir.join(LOCK_FILE))
-        .is_ok_and(|file| matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
-}
-
 pub struct EditManager {
     base_dir: PathBuf,
     edits: Mutex<HashMap<String, Arc<EditSession>>>,
+    recovery: Option<RecoveredEdits>,
+    /// Held by [`close_all`](Self::close_all).
+    closing: tokio::sync::Mutex<()>,
 }
 
 impl EditManager {
@@ -188,7 +135,27 @@ impl EditManager {
         Self {
             base_dir,
             edits: Mutex::new(HashMap::new()),
+            recovery: None,
+            closing: tokio::sync::Mutex::default(),
         }
+    }
+
+    pub fn keeping_unsynced_in(mut self, recovery_dir: PathBuf) -> Self {
+        self.recovery = Some(RecoveredEdits::new(recovery_dir));
+        self
+    }
+
+    pub fn recovered(&self) -> Option<&RecoveredEdits> {
+        self.recovery.as_ref()
+    }
+
+    pub fn has_edits(&self) -> bool {
+        !self.lock_edits().is_empty()
+    }
+
+    /// The ids of the open edits, for a panel that may have missed their end.
+    pub fn open_ids(&self) -> Vec<String> {
+        self.lock_edits().keys().cloned().collect()
     }
 
     fn lock_edits(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<EditSession>>> {
@@ -213,11 +180,16 @@ impl EditManager {
         sink: Arc<dyn EditSink>,
         on_progress: &(dyn Fn(u64, u64) + Send + Sync),
     ) -> Result<EditInfo, AppError> {
+        let server = sftp.server_of(device_id)?;
         let remote = sftp.remote_stamp(device_id, remote_path).await?;
         let edit_id = uuid::Uuid::new_v4().to_string();
         let dir = EditDir::create(self.base_dir.join(&edit_id))?;
         let name = remote_base_name(remote_path).to_string();
         let local_path = dir.path.join(COPY_DIR).join(local_edit_name(&name));
+        dir.note_origin(&RecoveredFile {
+            name: name.clone(),
+            remote_path: remote_path.to_string(),
+        })?;
         let scratch = dir.path.join(DOWNLOAD_SCRATCH);
         let digest = download_into(
             sftp,
@@ -242,8 +214,9 @@ impl EditManager {
                 dir,
                 local_path,
                 baseline: Mutex::new(Baseline {
+                    server,
                     remote: Some(remote),
-                    digest,
+                    digest: Some(digest),
                 }),
                 _watcher: watcher,
             },
@@ -279,10 +252,10 @@ impl EditManager {
     pub async fn check(&self, sftp: &SftpManager, edit_id: &str) -> Result<EditCheck, AppError> {
         let edit = self.edit_of(edit_id)?;
         let baseline = edit.baseline();
-        if file_digest(&edit.local_path).await? == baseline.digest {
+        if Some(file_digest(&edit.local_path).await?) == baseline.digest {
             return Ok(EditCheck::Unchanged);
         }
-        Ok(if remote_moved(sftp, &edit, baseline).await? {
+        Ok(if remote_moved(sftp, &edit, &baseline).await? {
             EditCheck::Conflict
         } else {
             EditCheck::Clean
@@ -317,6 +290,7 @@ impl EditManager {
     ) -> Result<(), AppError> {
         let edit = self.edit_of(edit_id)?;
         let (device_id, remote_path) = (&edit.info.device_id, &edit.info.remote_path);
+        let server = sftp.server_of(device_id)?;
         let remote = sftp.remote_stamp(device_id, remote_path).await?;
         let scratch = edit.scratch(DOWNLOAD_SCRATCH);
         let digest = download_into(
@@ -329,8 +303,9 @@ impl EditManager {
         )
         .await?;
         edit.set_baseline(Baseline {
+            server,
             remote: Some(remote),
-            digest,
+            digest: Some(digest),
         });
         Ok(())
     }
@@ -347,69 +322,6 @@ impl EditManager {
         self.lock_edits()
             .retain(|_, edit| edit.info.device_id != device_id);
     }
-
-    /// Close every edit (app shutdown).
-    pub fn close_all(&self) {
-        self.lock_edits().clear();
-    }
-}
-
-/// Whether the remote file moved since the baseline. A remote we last wrote
-/// ourselves without confirming it (`None`) never counts as moved.
-async fn remote_moved(
-    sftp: &SftpManager,
-    edit: &EditSession,
-    baseline: Baseline,
-) -> Result<bool, AppError> {
-    let Some(stamp) = baseline.remote else {
-        return Ok(false);
-    };
-    let now = sftp
-        .remote_stamp(&edit.info.device_id, &edit.info.remote_path)
-        .await?;
-    Ok(now != stamp)
-}
-
-async fn upload_snapshot(
-    sftp: &SftpManager,
-    edit: &EditSession,
-    snapshot: &Snapshot,
-    overwrite: bool,
-    on_progress: &(dyn Fn(u64, u64) + Send + Sync),
-) -> Result<EditUpload, AppError> {
-    let baseline = edit.baseline();
-    if snapshot.digest == baseline.digest {
-        return Ok(EditUpload::Unchanged);
-    }
-    if !overwrite && remote_moved(sftp, edit, baseline).await? {
-        return Ok(EditUpload::Conflict);
-    }
-    write_back(sftp, edit, snapshot, on_progress).await?;
-    Ok(EditUpload::Uploaded)
-}
-
-/// Upload the snapshot and move the baseline to it. On failure the remote may
-/// hold part of it, so it stops being compared (see [`Baseline`]).
-async fn write_back(
-    sftp: &SftpManager,
-    edit: &EditSession,
-    snapshot: &Snapshot,
-    on_progress: &(dyn Fn(u64, u64) + Send + Sync),
-) -> Result<(), AppError> {
-    let (device_id, remote_path) = (&edit.info.device_id, &edit.info.remote_path);
-    let written = sftp
-        .overwrite_from_path(device_id, &snapshot.path, remote_path, on_progress)
-        .await;
-    if let Err(e) = written {
-        edit.forget_remote();
-        return Err(e);
-    }
-    let remote = sftp.remote_stamp(device_id, remote_path).await.ok();
-    edit.set_baseline(Baseline {
-        remote,
-        digest: snapshot.digest,
-    });
-    Ok(())
 }
 
 /// Download the remote file into `scratch`, digest it, then move it over
@@ -442,67 +354,6 @@ async fn take_snapshot(local_path: &Path, scratch: &Path) -> Result<Snapshot, Ap
         path: scratch.to_path_buf(),
         digest,
     })
-}
-
-/// Create `dir` (and missing parents) readable only by the current user: the
-/// copy may hold secrets from a remote config file.
-fn create_private_dir(dir: &Path) -> Result<(), AppError> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder
-        .create(dir)
-        .map_err(|e| AppError::Io(format!("could not create {}: {e}", dir.display())))
-}
-
-/// Delete an edit's directory, logging a failure (on Windows an editor that
-/// still holds the copy open blocks it; the startup sweep retries later).
-fn remove_logged(dir: &Path) {
-    match std::fs::remove_dir_all(dir) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            crate::app_log::warn(format!("could not delete the edit copy {dir:?}: {e}"));
-        }
-        _ => {}
-    }
-}
-
-/// Delete the edit directories under `base_dir` untouched for longer than
-/// `older_than` and not locked by a running instance (which shares
-/// `base_dir`): copies left behind by a crash.
-pub fn sweep_stale_copies(base_dir: &Path, older_than: Duration) {
-    let Ok(entries) = std::fs::read_dir(base_dir) else {
-        return;
-    };
-    let now = SystemTime::now();
-    for dir in entries.flatten().map(|e| e.path()) {
-        if is_stale(&dir, now, older_than) && !is_in_use(&dir) {
-            remove_logged(&dir);
-        }
-    }
-}
-
-fn is_stale(dir: &Path, now: SystemTime, older_than: Duration) -> bool {
-    let last_touched = newest_mtime(dir).unwrap_or(SystemTime::UNIX_EPOCH);
-    now.duration_since(last_touched).unwrap_or_default() > older_than
-}
-
-/// The latest modification time of an edit directory, its `copy/` folder and
-/// the copy itself — a save touches one of them.
-fn newest_mtime(dir: &Path) -> Option<SystemTime> {
-    let copies = std::fs::read_dir(dir.join(COPY_DIR))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path());
-    [dir.to_path_buf(), dir.join(COPY_DIR)]
-        .into_iter()
-        .chain(copies)
-        .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
-        .max()
 }
 
 /// A non-cryptographic content digest, only ever compared with another digest
@@ -805,76 +656,6 @@ mod tests {
             &event(EventKind::Modify(ModifyKind::Any), "/d/app.conf.part"),
             name
         ));
-    }
-
-    fn edit_dir_in(base: &Path, name: &str) -> PathBuf {
-        let dir = base.join(name);
-        std::fs::create_dir_all(dir.join(COPY_DIR)).unwrap();
-        std::fs::write(dir.join(COPY_DIR).join("app.conf"), b"x").unwrap();
-        dir
-    }
-
-    #[test]
-    fn the_sweep_removes_copies_older_than_the_limit() {
-        let base = tempfile::tempdir().unwrap();
-        let dir = edit_dir_in(base.path(), "old");
-        std::thread::sleep(Duration::from_millis(20));
-
-        sweep_stale_copies(base.path(), Duration::from_millis(1));
-
-        assert!(!dir.exists());
-    }
-
-    /// Another running instance's edit can sit untouched for over a day; its
-    /// lock keeps the sweep off it.
-    #[test]
-    fn the_sweep_spares_a_live_edit_however_old() {
-        let base = tempfile::tempdir().unwrap();
-        let live = EditDir::create(base.path().join("live")).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
-
-        sweep_stale_copies(base.path(), Duration::from_millis(1));
-
-        assert!(live.path.join(COPY_DIR).exists());
-    }
-
-    #[test]
-    fn the_sweep_removes_a_crashed_edit_whose_lock_was_released() {
-        let base = tempfile::tempdir().unwrap();
-        let dir = edit_dir_in(base.path(), "crashed");
-        std::fs::write(dir.join(LOCK_FILE), b"").unwrap();
-        std::thread::sleep(Duration::from_millis(20));
-
-        sweep_stale_copies(base.path(), Duration::from_millis(1));
-
-        assert!(!dir.exists());
-    }
-
-    #[test]
-    fn an_edit_dir_is_removed_when_dropped() {
-        let base = tempfile::tempdir().unwrap();
-        let dir = EditDir::create(base.path().join("e")).unwrap();
-        let path = dir.path.clone();
-
-        drop(dir);
-
-        assert!(!path.exists());
-    }
-
-    #[test]
-    fn the_sweep_keeps_recent_copies() {
-        let base = tempfile::tempdir().unwrap();
-        let dir = edit_dir_in(base.path(), "live");
-
-        sweep_stale_copies(base.path(), STALE_COPY_AGE);
-
-        assert!(dir.join(COPY_DIR).join("app.conf").exists());
-    }
-
-    #[test]
-    fn a_missing_base_dir_is_not_an_error() {
-        let base = tempfile::tempdir().unwrap();
-        sweep_stale_copies(&base.path().join("nope"), STALE_COPY_AGE);
     }
 
     #[test]

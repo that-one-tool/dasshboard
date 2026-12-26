@@ -267,7 +267,7 @@ export const ja: Messages = {
 	"devices.imported.one": "{count} 件のデバイスをインポートしました",
 	"devices.imported.other": "{count} 件のデバイスをインポートしました",
 	"devices.importRisks.title": "インポートする設定を確認",
-	"devices.importRisks.lead": "このファイルの一部のデバイスには、このコンピューター上で動作する設定があります:",
+	"devices.importRisks.lead": "このファイルの一部のデバイスには、このコンピューター上で動作したり、お使いのサーバーでコマンドを実行したりする設定があります:",
 	"devices.importRisks.advice": "信頼できる提供元のファイルだけをインポートしてください。",
 	"devices.importRisks.confirm": "インポート",
 	"devices.importRisks.more.one": "…ほか {count} 件のデバイス",
@@ -281,6 +281,7 @@ export const ja: Messages = {
 	"devices.importRisk.networkSerialPort": "ネットワーク共有上のシリアルポート",
 	"devices.importRisk.networkShellDir": "ネットワークフォルダーで開始",
 	"devices.importRisk.replacesForwards": "保存済みのデバイスを置き換えるため、その転送が以前どおり開始される可能性があります",
+	"devices.importRisk.serverSnippet": "開いたときにサーバーのシェルにコマンドを入力",
 	"devices.importRisk.trustedX11Forwarding": "信頼済みの X11 転送（サーバーがキー入力や画面を読み取れます）",
 	"devices.importRisk.untrustedX11Forwarding": "信頼されていない X11 転送（サーバーが画面にウィンドウを開けます）",
 	"devices.importedSsh.one": "SSH 設定から {count} 件のデバイスをインポートしました",
@@ -551,6 +552,11 @@ export const ja: Messages = {
 	"sftp.edit.conflict.overwrite": "サーバーのコピーを上書き",
 	"sftp.edit.conflict.discard": "変更を破棄",
 	"sftp.edit.conflict.later": "後で",
+	"sftp.recovered.title": "未アップロードの編集",
+	"sftp.recovered.lead": "編集したファイルがサーバーに届く前に DaSSHboard が終了しました。コピーは削除するまで {folder} に残ります：",
+	"sftp.recovered.more.one": "…ほか {count} 個のファイル",
+	"sftp.recovered.more.other": "…ほか {count} 個のファイル",
+	"sftp.recovered.show": "フォルダーを表示",
 
 	/* -- trusted hosts dialog ----------------------------------------------- */
 	"knownHosts.title": "信頼済みホスト",

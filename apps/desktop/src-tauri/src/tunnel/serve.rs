@@ -20,19 +20,21 @@ use crate::ssh::params::KeepaliveConfig;
 
 /// Why `serve_until_stopped` returned.
 pub(super) enum ServeEnd {
-    /// A stop was requested, the manager dropped the handle, or the last bound
+    /// A stop was requested, the manager dropped the handle, or the last listed
     /// forward was released.
     Stopped,
+    /// The forwards still listed serve nothing.
+    NothingServed(AppError),
     /// The SSH transport went away under the tunnel.
     ConnectionLost,
 }
 
 impl ServeEnd {
-    /// A lost connection is an error the frontend reports; any other end is
-    /// clean.
+    /// Only `Stopped` is clean; the frontend reports any other end.
     pub(super) fn into_result(self) -> Result<(), AppError> {
         match self {
             ServeEnd::Stopped => Ok(()),
+            ServeEnd::NothingServed(err) => Err(err),
             ServeEnd::ConnectionLost => Err(AppError::SshConnect(
                 "the SSH connection was lost".to_string(),
             )),
@@ -108,16 +110,35 @@ async fn apply_event(
         ServeEvent::Control(control) => apply_until_stop(active, control, &mut controls.stop).await,
         ServeEvent::Reply(reply) => active.settle(reply),
     };
-    report_or_end(keep, active, publisher)
+    report_or_end(keep, active, publisher, &controls.stop)
 }
 
-/// Report the forwards after a change, or end the tunnel when none is left.
-fn report_or_end(keep: bool, active: &ActiveForwards, publisher: &Publisher) -> Option<ServeEnd> {
+/// Report the forwards after a change, or end the tunnel when none serves.
+fn report_or_end(
+    keep: bool,
+    active: &ActiveForwards,
+    publisher: &Publisher,
+    stop: &watch::Receiver<bool>,
+) -> Option<ServeEnd> {
     if !keep {
-        return Some(ServeEnd::Stopped);
+        return Some(unserved_end(active, stop));
     }
     publisher.listening(active);
     None
+}
+
+/// Clean when the user asked for it: a stop, a dropped handle, or the release
+/// of the last listed forward.
+fn unserved_end(active: &ActiveForwards, stop: &watch::Receiver<bool>) -> ServeEnd {
+    if asked_to_stop(stop) || active.is_empty() {
+        return ServeEnd::Stopped;
+    }
+    ServeEnd::NothingServed(active.none_started())
+}
+
+/// A stop was requested, or the manager dropped the handle.
+fn asked_to_stop(stop: &watch::Receiver<bool>) -> bool {
+    stop.has_changed().is_err() || *stop.borrow()
 }
 
 /// Watches the connection: the keepalive probe at its cadence, and the

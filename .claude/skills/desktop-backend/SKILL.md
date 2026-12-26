@@ -18,6 +18,8 @@ Testing). Module names differ per side (`commands/host_keys.rs` ↔
   written through `atomic_file.rs` (atomic write, backup, recovery).
   Each keeps its value in a `store_cell::StoreCell`: writes take turns and
   persist outside the value's lock, so reads never wait on a disk write.
+  It never writes over a file that was not read: a save reads it again or
+  fails.
   Multi-step device edits (keychain + stores) hold `DeviceStore::hold_edits`.
 - `commands/blocking.rs` — a command doing I/O is async and runs it with
   `run_blocking`/`run_with_state`; its test lists the only sync commands
@@ -32,6 +34,8 @@ Testing). Module names differ per side (`commands/host_keys.rs` ↔
   `close` (every SSH teardown, each goodbye bounded). `connector` —
   `SshConnector` (`AppState.ssh`): the one trust store, prompt registry and
   timeouts; shells, tunnels and SFTP connect and close only through it.
+  `tcp_connect` gives each of a host's addresses its own time limit;
+  `abandon_guard` keeps an unfinished connect from leaving a russh task.
   Each connect gets its `ConnectPrompter` apart from its sink; in production
   `commands/host_keys.rs` `TauriPrompter`. `commands/device_access.rs`
   `ssh_target_of` resolves a saved device into its `SshTarget` (credentials,
@@ -46,7 +50,8 @@ Testing). Module names differ per side (`commands/host_keys.rs` ↔
   (server text). Never secrets, prompt answers or terminal data.
   `commands/logs.rs` reads, clears and takes frontend lines.
 - Terminal sessions: `session.rs` (SSH shells: `spawn_shell`,
-  `test_connection`), `serial.rs`, `local_shell.rs` (local PTY).
+  `test_connection`; `session/shell_setup.rs` readies the channel),
+  `serial.rs`, `local_shell.rs` (local PTY).
   `session_registry.rs` (`AppState.sessions`) owns every Session: ids,
   lifecycle (cleanup survives a runner panic), write/resize/disconnect; each
   kind gives only its runner, behind a small spawn helper. Input is a bounded
@@ -56,20 +61,26 @@ Testing). Module names differ per side (`commands/host_keys.rs` ↔
   `session_recording.rs` records raw output to a file.
 - Forwards: `tunnel/` — `manager` (registry), `lifecycle` + `serve` (one
   tunnel's task), `forwards`, `local` (`-L`), `dynamic` (`-D`), `remote`
-  (`-R` requests), `status`. `remote_forward.rs` (remote routes), `socks.rs`
+  (`-R` requests), `status`. A tunnel left with listed but unbound forwards
+  ends with an error. `remote_forward.rs` (remote routes), `socks.rs`
   (SOCKS server), `relay.rs` (socket ↔ channel).
 - `sftp/` — `manager` (connections, cancel flags), `listing`, `file_ops`,
-  `transfer` (one file), `tree` (folders), `names` (path safety),
+  `transfer` (one file; `upload_failure` says whether the remote file may have
+  changed), `tree` (folders), `names` (path safety),
   `whole_file` (in-memory, integration tests only);
-  `sftp_edit.rs` edit in place; `editor.rs` opens the file in a text
-  editor, never with the default action.
+  `sftp_edit.rs` edit in place, with `sftp_edit/`: `edit_dir` (each edit's
+  private folder), `sync` (baseline, upload; another server is a conflict),
+  `close` (quit, and copies that could not be kept), `recovery` (copies not
+  uploaded are kept at quit, told at the next launch). `editor.rs` opens the file in a text editor, never with
+  the default action.
 - `agent.rs`, `agent_ident.rs` — agent forwarding and agent auth.
 - `x11/` — X11 forwarding: `$DISPLAY` parsing, Xauthority cookie (matched by
   hostname or IP, like Xlib), fake-cookie check and swap on each X11 channel.
   `security.rs` gets an untrusted cookie from the X SECURITY extension.
-- `ssh_config/` — import/export `~/.ssh/config`: `parse`, `jump_spec`,
-  `mapping` (→ `Device`), `import`, `export`. `transfer.rs` —
-  import/export; a devices import shows its risks first.
+- `ssh_config/` — import/export `~/.ssh/config`: `config_line`, `parse`,
+  `jump_spec`, `mapping` (→ `Device`), `import`, `export`. `transfer.rs` —
+  import/export; a devices import shows its risks (`transfer/risks.rs`)
+  first.
 - `updater.rs` — runs only when the user asks or opts in.
 - `tray.rs` (opt-in close to tray), `app_menu.rs` (macOS menu bar),
   `main_window.rs` (clipboard access), `flatpak.rs` and `wayland.rs` (platform

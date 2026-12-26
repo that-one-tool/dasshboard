@@ -118,3 +118,20 @@ describe("click target helpers", () => {
     expect(action).toHaveBeenCalledWith("size");
   });
 });
+
+describe("path input with an input method", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])("leaves Enter and Escape marked %o to it", (mark) => {
+    const { els, handlers } = setup();
+    els.path.focus();
+    for (const key of ["Enter", "Escape"]) {
+      const event = new KeyboardEvent("keydown", { key, cancelable: true, ...mark });
+      const stop = vi.spyOn(event, "stopPropagation");
+      els.path.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(stop).not.toHaveBeenCalled();
+    }
+    expect(handlers.onPathEnter).not.toHaveBeenCalled();
+    expect(handlers.onPathEscape).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(els.path);
+  });
+});

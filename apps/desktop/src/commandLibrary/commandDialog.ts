@@ -4,7 +4,7 @@
 import type { SavedCommand } from "../ipc";
 import { t } from "../i18n";
 import { requireEl } from "../ui/dom";
-import { consumeKey, isTopDialog, pushDialog, removeDialog } from "../ui/dialogStack";
+import { consumeKey, isImeKey, isTopDialog, pushDialog, removeDialog } from "../ui/dialogStack";
 import { findCommandProblem } from "./commandText";
 
 interface CommandDialogView {
@@ -60,7 +60,7 @@ function isPlainField(target: EventTarget | null, view: CommandDialogView): bool
 }
 
 function runKeyAction(e: KeyboardEvent, action: (() => void) | undefined): void {
-  if (!action) return;
+  if (!action || isImeKey(e)) return;
   consumeKey(e);
   action();
 }

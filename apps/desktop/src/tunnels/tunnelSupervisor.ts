@@ -564,8 +564,8 @@ export class TunnelSupervisor {
     this.registry.markStarting(tunnelId);
   }
 
-  /** The backend refused to open the tunnel: wait to retry a reconnect that
-   * may yet pass, else give up and say why. */
+  /** The backend refused the tunnel: retry a reconnect that may yet pass,
+   * else give up and say why. */
   private onStartRejected(deviceId: string, tunnelId: string, err: unknown, reconnecting: boolean): void {
     this.registry.clearStarting(tunnelId);
     if (reconnecting && this.waitToReconnect(deviceId, tunnelId, errorCodeOf(err))) return;
@@ -574,10 +574,10 @@ export class TunnelSupervisor {
   }
 
   private dropRejectedStart(deviceId: string, tunnelId: string, reconnecting: boolean): void {
+    const current = this.registry.findCurrentState(deviceId, tunnelId);
     this.registry.forget(deviceId, tunnelId);
-    // A reconnect that fails for good is not the user stopping the tunnel: the
-    // next launch still restores it.
-    if (!reconnecting) this.memory.remember(deviceId, false);
+    // A replaced start or reconnect: no Stop.
+    if (current && !reconnecting) this.memory.remember(deviceId, false);
   }
 
   /** The backend has the tunnel now. If the row has moved on (stopped and

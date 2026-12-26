@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { deviceEndpoint } from "./deviceEndpoint";
 import type { Device } from "../ipc";
+import { setLocale } from "../i18n";
 
 const sshDevice: Device = {
   id: "1",
@@ -71,6 +72,15 @@ describe("deviceEndpoint", () => {
   });
 
   it("renders a generic label for a default local shell", () => {
-    expect(deviceEndpoint(localShellDefault)).toBe("local shell");
+    expect(deviceEndpoint(localShellDefault)).toBe("Local shell");
+  });
+
+  it("names a default local shell in the active language", () => {
+    setLocale("de");
+    try {
+      expect(deviceEndpoint(localShellDefault)).toBe("Lokale Shell");
+    } finally {
+      setLocale("en");
+    }
   });
 });

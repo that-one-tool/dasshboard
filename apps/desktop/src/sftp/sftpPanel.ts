@@ -24,9 +24,6 @@ import { onSftpEditChanged, onSftpProgress, type AppError, type SftpPanelState }
 import type { DeviceCatalog, DeviceChange } from "../devices/deviceCatalog";
 import { SettingsNotice } from "../ui/settingsNotice";
 import { t } from "../i18n";
-import { confirm, chooseEditConflict } from "../ui/confirm";
-import { EditSessions } from "./editSessions";
-import { renderEditList } from "./editList";
 import { joinRemote } from "./sftpFormat";
 import { BulkActions } from "./panel/bulkActions";
 import { DevicePicker } from "./panel/devicePicker";
@@ -39,6 +36,7 @@ import { IdleDisconnect } from "./panel/idleDisconnect";
 import { MoveClipboard } from "./panel/moveClipboard";
 import { PanelBookmarks } from "./panel/panelBookmarks";
 import { PanelConnection } from "./panel/panelConnection";
+import { PanelEdits } from "./panel/panelEdits";
 import { PanelControls } from "./panel/panelControls";
 import { buildPanelElements, type PanelElements } from "./panel/panelElements";
 import { withPath, withSortKey, withTransferId, wireActionClicks, wireControlEvents } from "./panel/panelEvents";
@@ -95,7 +93,7 @@ export class SftpPanel {
   private readonly feedback = new PanelFeedback({
     notifyError: (error) => this.options.onError?.(error),
     notifySuccess: (message) => this.options.onSuccess?.(message),
-    resync: () => void this.resyncConnection(),
+    resync: () => void this.connection.dropLost(),
   });
   private readonly controls = new PanelControls(() => this.els, this.session, this.history);
   // An inert panel never applies its layout, so its stand-in root never shows.
@@ -111,15 +109,15 @@ export class SftpPanel {
     els: () => this.els,
     feedback: this.feedback,
     onLanded: (deviceId, dir) => this.browser.refreshIfShowing(deviceId, dir),
+    onChange: () => this.rearmIdle(),
   });
   /** Files open in an external editor (edit in place). */
-  private readonly edits = new EditSessions({
+  private readonly edits: PanelEdits = new PanelEdits({
+    container: () => this.els.edits,
+    feedback: this.feedback,
     runTransfer: (spec) => this.queue.edits.run(spec),
-    confirm: (message) => confirm(message),
-    chooseConflict: chooseEditConflict,
-    onChange: () => this.onEditsChange(),
-    onError: (err) => this.feedback.report(err),
-    onSuccess: (message) => this.feedback.success(message),
+    isListed: (deviceId) => this.isListed(deviceId),
+    onChange: () => this.rearmIdle(),
   });
   private readonly rowActions: EntryRowActions = {
     isBusy: () => this.controls.isBusy(),
@@ -162,7 +160,7 @@ export class SftpPanel {
   private readonly operations = new EntryOperations({
     browser: this.browser,
     feedback: this.feedback,
-    edits: this.edits,
+    edits: this.edits.sessions,
     clearHover: () => this.list.clearHover(),
   });
   private readonly bulk = new BulkActions({
@@ -180,8 +178,9 @@ export class SftpPanel {
     history: this.history,
     feedback: this.feedback,
     unsyncedEdits: (deviceId) => this.edits.unsyncedCount(deviceId),
+    hasEdits: (deviceId) => this.edits.hasEdits(deviceId),
     onConnected: (deviceId, startDir) => this.onConnected(deviceId, startDir),
-    onReleased: (deviceId) => this.releaseDevice(deviceId),
+    onReleased: (deviceId, keepEdits) => this.releaseDevice(deviceId, keepEdits),
     showDisconnected: () => this.browser.showDisconnected(),
     showConnecting: (deviceId) => this.onConnecting(deviceId),
     syncPicker: () => this.picker.sync(),
@@ -194,6 +193,7 @@ export class SftpPanel {
     controls: this.controls,
     timeoutMinutes: () => this.options.getIdleDisconnectMins?.() ?? 0,
     hasEdits: (deviceId) => this.edits.hasEdits(deviceId),
+    hasTransfers: () => this.queue.hasLive(),
     disconnect: () => this.connection.disconnectActive(),
     showDisconnected: () => this.browser.showDisconnected(),
   });
@@ -202,6 +202,7 @@ export class SftpPanel {
    * while the panel exists. */
   private subscriptions: Promise<UnlistenFn>[] = [];
   private unsubscribeDevices: (() => void) | null = null;
+  private outdated = false; // markup in the previous language
 
   private readonly clickActions = new Map<string, (target: Element) => void>([
     ["hide", () => void this.hide()],
@@ -261,19 +262,24 @@ export class SftpPanel {
   /** Drop to the disconnected state if the backend no longer holds this
    * panel's connection. A failed lookup keeps the current state. */
   async resyncConnection(): Promise<void> {
-    if (this.root) await this.connection.resync();
+    if (this.root) await this.edits.sessions.forgetEnded().then(() => this.connection.dropLost());
   }
 
-  /**
-   * Rebuild the panel chrome in the current locale (language change), but only
-   * while not connected: tearing down a live browse would be surprising, and a
-   * language change is initiated from the settings dialog.
-   */
+  /** Rebuild the panel chrome in the current locale: now, or on release when
+   * connected (tearing down a live browse would be surprising). */
   retranslate(): void {
     this.settingsNotice.retranslate();
+    this.outdated = true;
+    this.rebuildOutdated();
+  }
+
+  private rebuildOutdated(): void {
     const root = this.rebuildableRoot();
     if (!root) return;
+    this.outdated = false;
+    const filter = this.els.filter.value; // the listing stays filtered by it
     this.build(root);
+    this.els.filter.value = filter;
     this.picker.render();
     if (this.shell.layout.isOpen()) this.applyOpenState();
     this.redrawConnecting();
@@ -346,17 +352,16 @@ export class SftpPanel {
     ];
   }
 
-  /** The root to rebuild in a new locale; none while connected (tearing down
-   * a live browse would be surprising) or on an inert panel. */
+  /** The root whose rebuild is due now; none on an inert panel. */
   private rebuildableRoot(): HTMLElement | null {
-    return this.session.isConnected() ? null : this.root;
+    return this.outdated && !this.session.isConnected() ? this.root : null;
   }
 
   private build(root: HTMLElement): void {
     this.els = buildPanelElements(root);
     this.els.status.before(this.settingsNotice.element);
     this.queue.render();
-    this.renderEdits();
+    this.edits.render();
     wireControlEvents(this.els, {
       onPathEnter: (path) => this.whenIdle(() => this.browser.goToPath(path)),
       onPathEscape: () => this.browser.syncPathInput(),
@@ -366,7 +371,6 @@ export class SftpPanel {
     this.shell.wireSplitter();
     this.controls.updateConnToggle();
   }
-
 
   /**
    * Restore the persisted panel state (open/collapsed/width + preselected
@@ -389,6 +393,7 @@ export class SftpPanel {
     this.picker.setDevices(change.devices);
     if (this.isActiveGone()) await this.connection.disconnect();
     else this.offerReconnect(change);
+    await this.edits.endUnlisted();
   }
 
   private isActiveGone(): boolean {
@@ -475,30 +480,22 @@ export class SftpPanel {
     if (!this.isListed(deviceId)) return this.connection.disconnect(); // deleted meanwhile
     await this.bookmarks.load(deviceId);
     await this.browser.goTo(startDir);
+    if (this.session.isConnectedTo(deviceId)) void this.edits.syncUnsynced(deviceId);
   }
 
   /** Drop what belonged to the closing connection. */
-  private releaseDevice(deviceId: string | null): void {
+  private releaseDevice(deviceId: string | null, keepEdits: boolean): void {
     this.settingsNotice.hide();
     this.clipboard.clear(); // a pending move is tied to this connection
     this.bookmarks.clear();
     if (!deviceId) return;
     this.queue.cancelDevice(deviceId); // nothing more can run against it
-    this.edits.closeDevice(deviceId); // the backend ends them with the connection
+    this.edits.release(deviceId, keepEdits);
+    this.rebuildOutdated();
   }
 
-  private onEditsChange(): void {
-    this.renderEdits();
-    // The last edit ending lets a collapsed panel idle out again (and a new
-    // one stops the countdown).
+  private rearmIdle(): void {
     if (this.shell.layout.isCollapsed()) this.idle.arm();
-  }
-
-  private renderEdits(): void {
-    renderEditList(this.els.edits, this.edits.entries(), {
-      onReopen: (editId) => void this.edits.relaunch(editId),
-      onStop: (editId) => void this.edits.stop(editId),
-    });
   }
 
   private notifyLayout(): void {

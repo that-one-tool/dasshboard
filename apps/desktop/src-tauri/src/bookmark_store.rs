@@ -10,7 +10,7 @@
 //! by the caller (production: the app-config dir; tests: a temp dir).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -40,18 +40,11 @@ pub struct BookmarkStore {
 
 impl BookmarkStore {
     /// Load `dir/sftp_bookmarks.json`. Never panics/errors to the caller: a
-    /// missing file yields an empty map, a corrupt one is backed up first.
+    /// missing file yields an empty map, a corrupt one is backed up first, and
+    /// an unreadable one is not saved over until it can be read.
     pub fn load(dir: PathBuf) -> Self {
-        let state = atomic_file::read_recovering::<BookmarksFile, _>(
-            &dir,
-            BOOKMARKS_FILE,
-            |file| file.bookmarks,
-            Bookmarks::new,
-        );
-        Self {
-            dir,
-            state: StoreCell::new(state),
-        }
+        let state = StoreCell::from_read(Self::read_from_disk(&dir), Bookmarks::new());
+        Self { dir, state }
     }
 
     /// Re-reads `sftp_bookmarks.json`, so bookmarks another running instance
@@ -59,15 +52,18 @@ impl BookmarkStore {
     /// unreadable file keeps the current map.
     pub fn reload(&self) {
         let turn = self.state.begin_write();
-        let reread = atomic_file::reread_recovering::<BookmarksFile, _>(
-            &self.dir,
+        if let Some(state) = Self::read_from_disk(&self.dir) {
+            turn.commit(state);
+        }
+    }
+
+    fn read_from_disk(dir: &Path) -> Option<Bookmarks> {
+        atomic_file::reread_recovering::<BookmarksFile, _>(
+            dir,
             BOOKMARKS_FILE,
             |file| file.bookmarks,
             Bookmarks::new,
-        );
-        if let Some(state) = reread {
-            turn.commit(state);
-        }
+        )
     }
 
     /// The bookmarked paths for a device, in saved order (empty if none).
@@ -101,7 +97,8 @@ impl BookmarkStore {
         device_id: &str,
         edit: impl FnOnce(&mut Vec<String>),
     ) -> Result<Vec<String>, AppError> {
-        let turn = self.state.begin_write();
+        let reread = || Self::read_from_disk(&self.dir);
+        let turn = self.state.begin_loaded_write(BOOKMARKS_FILE, reread)?;
         let mut next = turn.current();
         {
             let paths = next.entry(device_id.to_string()).or_default();

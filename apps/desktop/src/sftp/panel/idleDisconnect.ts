@@ -1,6 +1,6 @@
 /** Disconnects a collapsed, connected panel after the idle timeout from
- * settings (`0` = off). An open edit keeps the connection: its saves still
- * need uploading. */
+ * settings (`0` = off). An open edit keeps the connection (its saves still
+ * need uploading), and so does a queued or running transfer. */
 
 import { t } from "../../i18n";
 import { IdleTimer } from "./idleTimer";
@@ -13,6 +13,7 @@ export interface IdleDeps {
   /** The live idle-timeout setting, in minutes. */
   timeoutMinutes: () => number;
   hasEdits: (deviceId: string) => boolean;
+  hasTransfers: () => boolean;
   disconnect: () => Promise<void>;
   showDisconnected: () => void;
 }
@@ -22,16 +23,20 @@ export class IdleDisconnect {
 
   constructor(private readonly deps: IdleDeps) {}
 
-  /** Start the countdown for a connected panel without open edits. */
+  /** Start the countdown for a connected panel with no open edit or transfer. */
   arm(): void {
     this.timer.clear();
     const deviceId = this.deps.session.activeDeviceId;
-    if (deviceId === null || this.deps.hasEdits(deviceId)) return;
+    if (deviceId === null || this.isInUse(deviceId)) return;
     this.timer.arm(this.deps.timeoutMinutes());
   }
 
   clear(): void {
     this.timer.clear();
+  }
+
+  private isInUse(deviceId: string): boolean {
+    return this.deps.hasEdits(deviceId) || this.deps.hasTransfers();
   }
 
   private async onTimeout(): Promise<void> {

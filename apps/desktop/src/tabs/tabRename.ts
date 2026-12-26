@@ -6,6 +6,7 @@
  */
 
 import { t } from "../i18n";
+import { isImeKey } from "../ui/dialogStack";
 
 /** Enter commits, Escape cancels. */
 const RENAME_KEYS = new Map([
@@ -49,6 +50,7 @@ function wireRename(input: HTMLInputElement, nameEl: HTMLElement, commit: (next:
     nameEl.hidden = false;
   };
   input.addEventListener("keydown", (e) => {
+    if (isImeKey(e)) return;
     const commits = RENAME_KEYS.get(e.key);
     if (commits === undefined) return;
     e.preventDefault();

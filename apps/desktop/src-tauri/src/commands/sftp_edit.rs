@@ -10,7 +10,9 @@ use super::blocking::run_with_state;
 use super::sftp::sftp_progress_emitter;
 use crate::editor;
 use crate::error::AppError;
-use crate::sftp_edit::{EditCheck, EditInfo, EditSink, EditUpload};
+use crate::sftp_edit::{
+    EditCheck, EditInfo, EditSink, EditUpload, RecoveredEdits, RecoveredNotice,
+};
 use crate::state::AppState;
 
 /// Event name for "an edited file was saved locally" (see [`TauriEditSink`]).
@@ -143,6 +145,32 @@ pub async fn sftp_edit_close(app: AppHandle, edit_id: String) -> Result<(), AppE
     run_with_state(app, move |state: &AppState| {
         state.edit_manager.close(&edit_id);
         Ok(())
+    })
+    .await
+}
+
+/// The ids of the edits still open: an update install that failed may have
+/// ended them.
+#[tauri::command]
+pub async fn sftp_edit_ids(app: AppHandle) -> Result<Vec<String>, AppError> {
+    run_with_state(app, |state: &AppState| Ok(state.edit_manager.open_ids())).await
+}
+
+/// The edits kept on disk at an earlier quit that the user was not told about.
+#[tauri::command]
+pub async fn recovered_edits(app: AppHandle) -> Result<Option<RecoveredNotice>, AppError> {
+    run_with_state(app, |state: &AppState| {
+        Ok(state.edit_manager.recovered_notice())
+    })
+    .await
+}
+
+/// The user was told: don't report those copies again. They are not deleted.
+#[tauri::command]
+pub async fn dismiss_recovered_edits(app: AppHandle) -> Result<(), AppError> {
+    run_with_state(app, |state: &AppState| {
+        let recovered = state.edit_manager.recovered();
+        recovered.map_or(Ok(()), RecoveredEdits::dismiss)
     })
     .await
 }

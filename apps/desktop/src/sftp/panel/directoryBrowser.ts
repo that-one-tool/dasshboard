@@ -44,6 +44,8 @@ export class DirectoryBrowser {
   private sort: SortState = DEFAULT_SORT;
   /** Live name filter for the current directory (cleared on navigation). */
   private filterText = "";
+  /** Counts connects, to tell whose busy state is on. */
+  private connection = 0;
 
   constructor(private readonly deps: BrowserDeps) {}
 
@@ -68,27 +70,32 @@ export class DirectoryBrowser {
     return this.deps.session.isConnectedTo(deviceId) && this.dir === dir;
   }
 
+  /** Every name in the current directory, whatever the filter shows. */
+  names(): ReadonlySet<string> {
+    return new Set(this.allEntries.map((entry) => entry.name));
+  }
+
   /**
    * List `path` and render it as the current directory; `true` once it shows.
    * Does NOT touch the Back/Forward history — used for Refresh,
    * post-operation re-listing, and as the shared worker behind
-   * `goTo`/`goBack`/`goForward`.
+   * `goTo`/`goBack`/`goForward`. Only a refresh keeps the ticked rows.
    */
-  async loadDir(path: string): Promise<boolean> {
+  async loadDir(path: string, keepTicks?: boolean): Promise<boolean> {
     const deviceId = this.deps.session.activeDeviceId;
     if (deviceId === null) return false;
     // Re-listing the same directory (Refresh, or an auto-refresh after a
     // transfer) keeps any live filter; navigating elsewhere starts fresh.
     const sameDir = path === this.dir;
     // A new listing invalidates the selection (names are directory-relative).
-    this.deps.list.selection.clear();
-    this.deps.controls.setBusy(true);
+    this.resetSelection(keepTicks);
+    const release = this.holdBusy();
     try {
       return this.show(deviceId, path, sameDir, await sftpList(deviceId, path));
     } catch (err) {
       return this.failListing(deviceId, err);
     } finally {
-      this.deps.controls.setBusy(false); // also reconciles Back/Forward enabled state
+      release(); // also reconciles Back/Forward enabled state
     }
   }
 
@@ -100,7 +107,20 @@ export class DirectoryBrowser {
   /** Re-list `dir` when it is still on screen and nothing else runs (a
    * transfer landed in it). */
   refreshIfShowing(deviceId: string, dir: string): void {
-    if (!this.deps.controls.isBusy() && this.isShowing(deviceId, dir)) void this.loadDir(dir);
+    if (!this.deps.controls.isBusy() && this.isShowing(deviceId, dir)) void this.loadDir(dir, true);
+  }
+
+  /** Run `operation` on `place` and re-list it, busy throughout; nothing when
+   * `place` is no longer shown. A failure is let through. */
+  async applyInPlace(place: RemotePlace, operation: () => Promise<unknown>): Promise<void> {
+    if (!this.isAt(place)) return;
+    const release = this.holdBusy();
+    try {
+      await operation();
+      if (this.isAt(place)) await this.loadDir(place.dir);
+    } finally {
+      release();
+    }
   }
 
   /**
@@ -182,8 +202,26 @@ export class DirectoryBrowser {
 
   /** Render the entry area while connecting to the device named `deviceName`. */
   showConnecting(deviceName: string): void {
+    this.connection += 1;
     this.deps.list.renderConnecting(t("sftp.connectingTo", { name: deviceName }));
     this.syncPathInput();
+  }
+
+  /** Ticks may be kept, but not the anchor: the rows may move. */
+  private resetSelection(keepTicks?: boolean): void {
+    const { selection } = this.deps.list;
+    if (keepTicks) selection.forgetAnchor();
+    else selection.clear();
+  }
+
+  /** Busy until the returned release, which leaves a newer connection's busy
+   * state alone. */
+  private holdBusy(): () => void {
+    const held = this.connection;
+    this.deps.controls.setBusy(true);
+    return () => {
+      if (held === this.connection) this.deps.controls.setBusy(false);
+    };
   }
 
   private show(deviceId: string, path: string, sameDir: boolean, entries: SftpEntry[]): boolean {
@@ -245,12 +283,13 @@ export class DirectoryBrowser {
     return deviceId === null || input === "" ? null : { deviceId, input };
   }
 
-  /** The directory a typed path opens, or `null` (reported) when it can't be resolved. */
+  /** The directory a typed path opens, or `null` when it can't be resolved
+   * (reported) or the panel has left the device meanwhile. */
   private async resolveWhileBusy({ deviceId, input }: PathRequest): Promise<string | null> {
-    this.deps.controls.setBusy(true);
+    const release = this.holdBusy();
     const target = await resolveDirectory(deviceId, input).catch((err: unknown) => this.failResolve(err));
-    this.deps.controls.setBusy(false);
-    return target;
+    release();
+    return this.deps.session.isConnectedTo(deviceId) ? target : null;
   }
 
   private failResolve(err: unknown): null {

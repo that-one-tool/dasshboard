@@ -37,7 +37,8 @@ export interface ConnectionState {
   open: boolean;
   /** A session is open, or one is being opened. */
   live: boolean;
-  /** The device can't change: a session is open or opening. */
+  /** The device can't change: a session is open or opening, or an
+   * auto-reconnect is under way. */
   locked: boolean;
   /** Input reaches the session. */
   connected: boolean;
@@ -124,9 +125,13 @@ export class TerminalConnection {
       notice: this.notice,
       open: this.session.current !== null,
       live: this.session.current !== null || this.connecting,
-      locked: this.session.isBusy() || this.connecting,
+      locked: this.isDeviceLocked(),
       connected: this.session.isConnected(),
     };
+  }
+
+  private isDeviceLocked(): boolean {
+    return this.session.isBusy() || this.connecting || this.reconnect.isInProgress();
   }
 
   private shownLatency(): number | null {
@@ -135,6 +140,11 @@ export class TerminalConnection {
 
   currentSessionId(): string | null {
     return this.session.current;
+  }
+
+  /** The session taking input: connected, else null. */
+  inputSessionId(): string | null {
+    return this.session.writableId();
   }
 
   /** The open and the opening session. */

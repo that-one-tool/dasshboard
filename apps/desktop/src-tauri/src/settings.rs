@@ -250,14 +250,12 @@ pub struct SettingsStore {
 
 impl SettingsStore {
     /// Loads `dir/settings.json`. Never panics or errors: a missing file yields
-    /// defaults (created on first save); a corrupt file is backed up to
-    /// `settings.json.corrupt-<unix-seconds>` and defaults are used.
+    /// defaults (created on first save); a corrupt one is backed up to
+    /// `settings.json.corrupt-<unix-seconds>`; an unreadable one is not saved
+    /// over until it can be read.
     pub fn load(dir: PathBuf) -> Self {
-        let settings = Self::read_from_disk(&dir).unwrap_or_default();
-        SettingsStore {
-            dir,
-            settings: StoreCell::new(settings),
-        }
+        let settings = StoreCell::from_read(Self::read_from_disk(&dir), Settings::default());
+        SettingsStore { dir, settings }
     }
 
     /// Re-reads `settings.json` from disk, replacing the in-memory settings.
@@ -273,11 +271,9 @@ impl SettingsStore {
         }
     }
 
-    /// Reads, parses, and sanitizes `dir/settings.json`, applying the
-    /// missing-file and corrupt-file recovery shared by `load` and `reload`
-    /// (see [`atomic_file::reread_recovering`]); `None` when unreadable. The
-    /// `map` sanitizes loaded settings so a hand-edited or stale file can't
-    /// persist a bad value.
+    /// The read shared by `load`, `reload` and saving (see
+    /// [`atomic_file::reread_recovering`]); `None` when unreadable. The `map`
+    /// sanitizes, so a hand-edited or stale file can't persist a bad value.
     fn read_from_disk(dir: &Path) -> Option<Settings> {
         atomic_file::reread_recovering::<Settings, _>(
             dir,
@@ -297,7 +293,8 @@ impl SettingsStore {
     pub fn save(&self, settings: Settings) -> Result<Settings, AppError> {
         // Persist-then-commit (mirrors `DeviceStore::upsert`).
         let sanitized = settings.sanitized();
-        let turn = self.settings.begin_write();
+        let reread = || Self::read_from_disk(&self.dir);
+        let turn = self.settings.begin_loaded_write(SETTINGS_FILE, reread)?;
         self.persist(&sanitized)?;
         turn.commit(sanitized.clone());
         Ok(sanitized)

@@ -27,6 +27,9 @@ import {
 	sftpEditClose,
 	sftpEditableSize,
 	onSftpEditChanged,
+	recoveredEdits,
+	dismissRecoveredEdits,
+	sftpEditIds,
 } from "./sftpEdit";
 
 beforeEach(() => {
@@ -75,6 +78,25 @@ describe("SFTP edit-in-place wrappers", () => {
 			expect(invokeMock).toHaveBeenCalledWith(command, { editId: "e1" });
 		});
 	}
+
+	it("sftpEditIds asks for the edits still open", async () => {
+		invokeMock.mockResolvedValue(["e1"]);
+		await expect(sftpEditIds()).resolves.toEqual(["e1"]);
+		expect(invokeMock).toHaveBeenCalledWith("sftp_edit_ids");
+	});
+
+	it("recoveredEdits asks for the edits still to tell about", async () => {
+		const recovered = { folder: "/data/recovered-edits", files: [{ name: "a.conf", remotePath: "/etc/a.conf" }] };
+		invokeMock.mockResolvedValue(recovered);
+		await expect(recoveredEdits()).resolves.toEqual(recovered);
+		expect(invokeMock).toHaveBeenCalledWith("recovered_edits");
+	});
+
+	it("dismissRecoveredEdits calls dismiss_recovered_edits", async () => {
+		invokeMock.mockResolvedValue(undefined);
+		await dismissRecoveredEdits();
+		expect(invokeMock).toHaveBeenCalledWith("dismiss_recovered_edits");
+	});
 
 	it("onSftpEditChanged subscribes to sftp_edit_changed and unwraps the edit id", async () => {
 		let captured: ((e: { payload: unknown }) => void) | undefined;

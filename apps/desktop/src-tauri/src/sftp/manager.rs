@@ -10,7 +10,7 @@ use russh_sftp::client::SftpSession;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
-use super::{sftp_err, SftpParams};
+use super::{sftp_err, ServerId, SftpParams};
 use crate::error::AppError;
 use crate::ssh::connector::{SshConnection, SshConnector};
 use crate::ssh::handler::SshHandler;
@@ -22,6 +22,7 @@ use crate::ssh::prompts::ConnectPrompter;
 pub(super) struct SftpConn {
     connection: SshConnection,
     pub(super) session: SftpSession,
+    server: ServerId,
 }
 
 /// Owns the live SFTP connections.
@@ -58,6 +59,11 @@ impl SftpManager {
             .get(device_id)
             .cloned()
             .ok_or_else(|| AppError::NotFound(format!("no SFTP connection for device {device_id}")))
+    }
+
+    /// Where the device's connection leads.
+    pub(crate) fn server_of(&self, device_id: &str) -> Result<ServerId, AppError> {
+        Ok(self.conn_of(device_id)?.server.clone())
     }
 
     /// Whether `device_id` has a connection (live or not yet noticed dead).
@@ -144,6 +150,7 @@ impl SftpManager {
         let conn = SftpConn {
             connection,
             session,
+            server: ServerId::of(&params.target),
         };
         self.lock_conns().insert(params.device_id, Arc::new(conn));
         Ok(start_dir)

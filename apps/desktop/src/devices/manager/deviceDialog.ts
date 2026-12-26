@@ -3,6 +3,7 @@
 
 import { sshAgentAvailable, type Device } from "../../ipc";
 import { t } from "../../i18n";
+import { isImeKey } from "../../ui/dialogStack";
 import { createOption, listen } from "../../ui/dom";
 import { deviceEndpoint } from "../deviceEndpoint";
 import { clearAgentIdentities } from "../form/agentIdentities";
@@ -30,8 +31,15 @@ export class DeviceDialog {
   private editingDeviceId: string | null = null;
   /** The SSH "Port forwarding" sub-editor; it lives in the dialog markup. */
   private forwardsEditor: ForwardsEditor | null = null;
+  private openings = 0;
 
   constructor(private readonly container: HTMLElement) {}
+
+  /** Changes on every open and close, so a late answer can tell that the form
+   * it was asked for is gone. */
+  get opening(): number {
+    return this.openings;
+  }
 
   /** Wire freshly built dialog markup (call after every build). */
   attach(): void {
@@ -44,12 +52,13 @@ export class DeviceDialog {
     });
     // Escape closes the dialog (keyboard parity with the shared modals).
     listen(this.container, "#device-dialog", "keydown", (e) => {
-      if (e.key === "Escape") this.close();
+      if (!isImeKey(e) && e.key === "Escape") this.close();
     });
   }
 
   /** Opens the dialog for `deviceId` (`null` = a new device) from `devices`. */
   open(deviceId: string | null, devices: Device[]): void {
+    this.openings += 1;
     this.editingDeviceId = deviceId;
     const parts = this.findParts();
     if (!parts) return;
@@ -59,6 +68,7 @@ export class DeviceDialog {
   }
 
   close(): void {
+    this.openings += 1;
     const dialog = this.container.querySelector("#device-dialog");
     if (dialog) hide(dialog);
     // Never let secret material linger in the DOM after the dialog closes,

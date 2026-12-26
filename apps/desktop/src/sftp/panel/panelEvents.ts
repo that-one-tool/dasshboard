@@ -3,6 +3,7 @@
  * and clicks on `data-action` controls (delegated from the panel root, which
  * survives a rebuild, so wired once). */
 
+import { isImeKey } from "../../ui/dialogStack";
 import type { SortKey } from "./entryView";
 import type { PanelElements } from "./panelElements";
 
@@ -36,7 +37,10 @@ const SORT_KEYS: readonly string[] = ["name", "size", "modified"] satisfies Sort
 /** Wire the controls of a freshly built markup (call after every build). */
 export function wireControlEvents(els: PanelElements, handlers: PanelEventHandlers): void {
   const { path, deviceSelect, filter } = els;
-  path.addEventListener("keydown", (event) => PATH_KEYS[event.key]?.(event, path, handlers));
+  path.addEventListener("keydown", (event) => {
+    if (isImeKey(event)) return;
+    PATH_KEYS[event.key]?.(event, path, handlers);
+  });
   deviceSelect.addEventListener("change", () => selectDevice(deviceSelect.value, handlers));
   filter.addEventListener("input", () => handlers.onFilter(filter.value));
 }

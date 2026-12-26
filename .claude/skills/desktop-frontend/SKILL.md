@@ -26,10 +26,13 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
 ## Modules
 
 - `grid.ts`, `gridModel.ts` — the pane grid. DOM parts in `grid/`: toolbar,
-  splitters.
+  splitters, `paneFocus` (the focused pane).
 - `terminal/` — terminal pane. `pane.ts` only renders and wires; its parts
   live in `pane/`: overlay, paste, host-key and auth-prompt dialogs, search
-  bar, links, status chip, terminal view, output file, output recording. `connection/terminalConnection`
+  bar, links, status chip, terminal view, output file, output recording. A pane
+  that connects takes focus only as `pane/focusOnConnect` allows: no dialog
+  open, and focus already in it, or nowhere while it is the grid's focused
+  pane. `connection/terminalConnection`
   (DOM-free) owns the session: connect, disconnect, cancel, send, resize,
   dispose → `onChange`, `state()`; adopt/stale sessions (`sessionSlot`),
   user vs unexpected drop, reconnect budget. It talks to the backend through
@@ -43,7 +46,8 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
 - `devices/` — device editor, validation, port-forward editor, import risks.
   `deviceManager` only wires its parts in `manager/`; `form/` reads, fills and
   builds the device dialog's form. `deviceCatalog` behind `devicesPort`
-  (`ipcDevicesPort`; tests use `FakeDevicesPort`).
+  (`ipcDevicesPort`; tests use `FakeDevicesPort`). A late answer checks
+  `DeviceDialog.opening` before it touches the dialog.
 - `tunnels/` — Tunnels sidebar card. `tunnelSupervisor` (DOM-free) runs
   start/stop, status, edits and reconnect, and emits "changed";
   `tunnelsPanel` renders cards on it, passes clicks, and keeps each tunnel's
@@ -51,7 +55,10 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
   `tunnelsPort` (`ipcTunnelsPort`; tests use `FakeTunnelsPort` from
   `fakeTunnelsPort.testing.ts`).
 - `sftp/` — Files panel (browser, transfer queue, bookmarks, edit in place).
-  `sftpPanel` only wires its parts in `sftp/panel/`.
+  `sftpPanel` only wires its parts in `sftp/panel/`. Open edits
+  (`panel/panelEdits`) survive a lost link and upload after a reconnect (the
+  backend reports a conflict when the device now points elsewhere);
+  `sftp/recoveredEdits` tells at launch which ones were kept at quit.
 - `tabs/` — each tab keeps its `Grid` and sessions alive. `tabStrip`,
   `tabRename`: strip buttons and inline rename.
 - `profiles/` — saved workspaces.
@@ -65,7 +72,8 @@ Vite + vanilla TypeScript (no framework), xterm.js. Vitest + happy-dom.
 - `ui/` — shared dialogs (`modalDialog`: their open/answer/close lifecycle;
   `sessionTeardown`: the close-live-sessions confirm),
   toasts, DOM helpers (`remToPx`), splitter, shortcut keys, dialog stack (only
-  the newest dialog gets Escape/Enter).
+  the newest dialog gets Escape/Enter). A new Enter/Escape handler of a text
+  field checks `isImeKey` (`ui/dialogStack`) first.
 
 ## Styles
 

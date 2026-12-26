@@ -7,8 +7,8 @@
 //!
 //! - [`write_json`] — atomic write-then-rename;
 //! - [`backup_corrupt`] — move an unreadable/unparseable file out of the way;
-//! - [`read_recovering`] / [`reread_recovering`] — the missing-file /
-//!   corrupt-file / unreadable-file read-recovery flow (load / reload), and
+//! - [`reread_recovering`] — the missing-file / corrupt-file /
+//!   unreadable-file read-recovery flow, and
 //!   [`read_or_backup`] for a store that must know which case it hit;
 //! - [`lock`] — a poison-recovering mutex lock.
 //!
@@ -94,30 +94,16 @@ const READ_RETRY_DELAY: Duration = Duration::from_millis(100);
 /// rather than failing on a missing or corrupt file:
 ///
 /// - missing file → `default()` (the file is created on the first save);
-/// - unparseable file → the bad file is backed up (see [`backup_corrupt`])
-///   and `default()` is used;
-/// - unreadable file (any other I/O error, after retries) → `default()`, the
-///   file left untouched: the error says nothing about its content.
+/// - unparseable file, invalid UTF-8 included → the bad file is backed up (see
+///   [`backup_corrupt`]) and `default()` is used;
+/// - unreadable file (any other I/O error, after retries) → `None`, the file
+///   left untouched: the error says nothing about its content, so the caller
+///   must not save over it.
 ///
 /// `map` converts the parsed on-disk shape `D` into the in-memory state `T`
 /// (e.g. unwrapping a `{ version, devices }` envelope to its `devices`, or
 /// sanitizing loaded settings). Recovery logs one line to stderr, never
 /// containing file contents beyond the serde error's own position info.
-pub fn read_recovering<D, T>(
-    dir: &Path,
-    file_name: &str,
-    map: impl FnOnce(D) -> T,
-    default: impl Fn() -> T,
-) -> T
-where
-    D: serde::de::DeserializeOwned,
-{
-    reread_recovering(dir, file_name, map, &default).unwrap_or_else(default)
-}
-
-/// [`read_recovering`] for a store that already holds state (a reload): an
-/// unreadable file yields `None`, so the caller keeps what it has instead of
-/// emptying itself — its next save would otherwise overwrite the good file.
 pub fn reread_recovering<D, T>(
     dir: &Path,
     file_name: &str,
@@ -142,7 +128,7 @@ pub enum ReadOutcome<D> {
 }
 
 /// Reads and parses `dir/file_name`, backing up a corrupt file; `None` when
-/// the file can't be read (left untouched, see [`read_recovering`]).
+/// the file can't be read (left untouched, see [`reread_recovering`]).
 pub fn read_or_backup<D>(dir: &Path, file_name: &str) -> Option<ReadOutcome<D>>
 where
     D: serde::de::DeserializeOwned,
@@ -162,7 +148,7 @@ where
 
 /// The file's content, `None` if it doesn't exist, or the I/O error that
 /// outlasted [`READ_ATTEMPTS`] tries.
-fn read_with_retries(path: &Path) -> std::io::Result<Option<String>> {
+fn read_with_retries(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     let mut result = read_once(path);
     for _ in 1..READ_ATTEMPTS {
         if result.is_ok() {
@@ -175,19 +161,19 @@ fn read_with_retries(path: &Path) -> std::io::Result<Option<String>> {
 }
 
 /// The file's content, or `None` if it doesn't exist.
-fn read_once(path: &Path) -> std::io::Result<Option<String>> {
-    match fs::read_to_string(path) {
+fn read_once(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
         Ok(contents) => Ok(Some(contents)),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err),
     }
 }
 
-fn parse_or_backup<D>(path: &Path, file_name: &str, contents: &str) -> ReadOutcome<D>
+fn parse_or_backup<D>(path: &Path, file_name: &str, contents: &[u8]) -> ReadOutcome<D>
 where
     D: serde::de::DeserializeOwned,
 {
-    match serde_json::from_str::<D>(contents) {
+    match serde_json::from_slice::<D>(contents) {
         Ok(parsed) => ReadOutcome::Parsed(parsed),
         Err(err) => {
             crate::app_log::error(format!(
@@ -302,11 +288,11 @@ mod tests {
     }
 
     #[test]
-    fn read_recovering_missing_file_uses_default() {
+    fn reread_recovering_missing_file_uses_default() {
         let dir = tempdir().unwrap();
-        let out: Vec<String> =
-            read_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
-        assert!(out.is_empty());
+        let out: Option<Vec<String>> =
+            reread_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
+        assert_eq!(out, Some(Vec::new()));
         assert!(
             !dir.path().join(FILE).exists(),
             "reading must not create it"
@@ -314,23 +300,23 @@ mod tests {
     }
 
     #[test]
-    fn read_recovering_valid_file_is_mapped() {
+    fn reread_recovering_valid_file_is_mapped() {
         let dir = tempdir().unwrap();
         write_json(dir.path(), FILE, &sample()).unwrap();
-        let out: Vec<String> =
-            read_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
-        assert_eq!(out, vec!["a".to_string(), "b".to_string()]);
+        let out: Option<Vec<String>> =
+            reread_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
+        assert_eq!(out, Some(vec!["a".to_string(), "b".to_string()]));
     }
 
     #[test]
-    fn read_recovering_corrupt_file_is_backed_up_and_defaults() {
+    fn reread_recovering_corrupt_file_is_backed_up_and_defaults() {
         let dir = tempdir().unwrap();
         fs::write(dir.path().join(FILE), "{ not valid json ").unwrap();
 
-        let out: Vec<String> =
-            read_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
+        let out: Option<Vec<String>> =
+            reread_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
 
-        assert!(out.is_empty());
+        assert_eq!(out, Some(Vec::new()));
         assert!(!dir.path().join(FILE).exists());
         let backups = fs::read_dir(dir.path())
             .unwrap()
@@ -379,19 +365,6 @@ mod tests {
     }
 
     #[test]
-    fn read_recovering_leaves_an_unreadable_file_in_place_and_defaults() {
-        let dir = tempdir().unwrap();
-        unreadable_file(dir.path());
-
-        let out: Vec<String> =
-            read_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
-
-        assert!(out.is_empty());
-        assert!(dir.path().join(FILE).exists(), "must not be moved aside");
-        assert!(!has_corrupt_backup(dir.path()));
-    }
-
-    #[test]
     fn reread_recovering_reports_an_unreadable_file_as_none() {
         let dir = tempdir().unwrap();
         unreadable_file(dir.path());
@@ -400,6 +373,7 @@ mod tests {
             reread_recovering::<Sample, _>(dir.path(), FILE, |s| s.items, Vec::new);
 
         assert_eq!(out, None);
+        assert!(dir.path().join(FILE).exists(), "must not be moved aside");
         assert!(!has_corrupt_backup(dir.path()));
     }
 
@@ -410,6 +384,20 @@ mod tests {
         assert_eq!(read(), Some(Vec::new()));
         fs::write(dir.path().join(FILE), "{ not json").unwrap();
         assert_eq!(read(), Some(Vec::new()));
+        assert!(has_corrupt_backup(dir.path()));
+    }
+
+    /// A Latin-1 byte from a hand edit is damage like any other, not an I/O
+    /// error: the file would otherwise stay "unreadable" for good.
+    #[test]
+    fn a_file_that_is_not_utf8_is_backed_up_as_corrupt() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join(FILE), b"{ \"version\": \"\xE9\" }").unwrap();
+
+        assert!(matches!(
+            read_or_backup::<Sample>(dir.path(), FILE),
+            Some(ReadOutcome::Corrupt)
+        ));
         assert!(has_corrupt_backup(dir.path()));
     }
 

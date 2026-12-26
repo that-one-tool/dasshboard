@@ -8,16 +8,16 @@ use std::time::Duration;
 use russh::client::{self, AuthResult, KeyboardInteractiveAuthResponse};
 use russh::keys::{load_secret_key, PrivateKeyWithHashAlg};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
-use tokio::net::TcpStream;
 use tokio::sync::watch;
-use tokio::time::timeout;
 use zeroize::Zeroizing;
 
+use super::abandon_guard::guard_stream;
 use super::conn_log::{log_auth_attempt, timed_connect};
 use super::deadline::ConnectDeadline;
 use super::handler::SshHandler;
 use super::interactive_auth::{finish_authentication, KbdTransport};
 use super::params::{AuthCredentials, Endpoint, JumpHop};
+use super::tcp_connect::connect_tcp;
 use crate::error::AppError;
 use crate::relay::{bridge_until_either_ends, Pace};
 
@@ -34,7 +34,7 @@ fn map_connect_err(err: russh::Error) -> AppError {
 
 /// Connect + authenticate (no shell). Tauri-free; used by both the live
 /// session task and `test_connection`. `connect_timeout` bounds only reaching
-/// the host (TCP connect); the subsequent handshake may legitimately block on
+/// the host, per address (TCP connect); the subsequent handshake may legitimately block on
 /// the host-key prompt, which has its own cap inside the handler. Callers
 /// needing an overall bound on the whole flow (B3) should go through
 /// [`establish_with_deadline`] instead of calling this directly.
@@ -50,53 +50,6 @@ async fn establish(
     let stream = connect_tcp(host, port, connect_timeout, dead_peer_timeout).await?;
     establish_over_stream(stream, username, creds, handler).await
 }
-
-/// Reach `host:port` within `connect_timeout`.
-async fn connect_tcp(
-    host: &str,
-    port: u16,
-    connect_timeout: Duration,
-    dead_peer_timeout: Option<Duration>,
-) -> Result<TcpStream, AppError> {
-    let stream = match timeout(connect_timeout, TcpStream::connect((host, port))).await {
-        Err(_) => {
-            return Err(AppError::SshConnect(format!(
-                "connection to {host}:{port} timed out"
-            )))
-        }
-        Ok(Err(e)) => {
-            return Err(AppError::SshConnect(format!(
-                "could not connect to {host}:{port}: {e}"
-            )))
-        }
-        Ok(Ok(stream)) => stream,
-    };
-    tune_ssh_socket(&stream, dead_peer_timeout);
-    Ok(stream)
-}
-
-/// Nagle is turned off (as OpenSSH does): with it, each keystroke waits for
-/// the previous one's ACK, a full round trip on a slow link. Best-effort: a
-/// socket that refuses an option still works.
-fn tune_ssh_socket(stream: &TcpStream, dead_peer_timeout: Option<Duration>) {
-    let _ = stream.set_nodelay(true);
-    set_dead_peer_timeout(stream, dead_peer_timeout);
-}
-
-/// Drops a half-open link with data in flight (after sleep or a network
-/// change) instead of the kernel's ~15 min of retries, but never before the
-/// SSH keepalive would. `None` (keepalive off) leaves the kernel default.
-#[cfg(target_os = "linux")]
-fn set_dead_peer_timeout(stream: &TcpStream, timeout: Option<Duration>) {
-    let Some(timeout) = timeout else {
-        return;
-    };
-    let _ = socket2::SockRef::from(stream).set_tcp_user_timeout(Some(timeout));
-}
-
-/// Not set on macOS/Windows; SSH keepalive covers them.
-#[cfg(not(target_os = "linux"))]
-fn set_dead_peer_timeout(_stream: &TcpStream, _timeout: Option<Duration>) {}
 
 /// The transport-agnostic half of [`establish`]: run the SSH version exchange,
 /// key exchange and authentication over an already-connected byte stream, then
@@ -127,9 +80,11 @@ where
 
     let asker = handler.auth_asker(username);
     let label = handler.log_label();
+    let (stream, abandon_guard) = guard_stream(stream);
     let mut handle = client::connect_stream(config, stream, handler)
         .await
         .map_err(map_connect_err)?;
+    abandon_guard.disarm();
 
     let first = authenticate_configured(&mut handle, username, creds).await?;
     log_auth_attempt(&label, creds.method_kind(), &first);
@@ -496,43 +451,5 @@ mod tests {
 
         let ended = tokio::time::timeout(Duration::from_secs(5), target_done.changed()).await;
         assert!(ended.is_ok(), "the bridge must end with the target");
-    }
-
-    #[tokio::test]
-    async fn the_ssh_socket_sends_small_writes_without_delay() {
-        let stream = connect_to_listener(None).await;
-
-        assert!(
-            stream.nodelay().unwrap(),
-            "Nagle must be off for keystrokes"
-        );
-    }
-
-    async fn connect_to_listener(dead_peer_timeout: Option<Duration>) -> TcpStream {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .unwrap();
-        let port = listener.local_addr().unwrap().port();
-        connect_tcp("127.0.0.1", port, Duration::from_secs(5), dead_peer_timeout)
-            .await
-            .expect("connects")
-    }
-
-    #[cfg(target_os = "linux")]
-    #[tokio::test]
-    async fn the_ssh_socket_gives_up_on_a_silent_peer_with_the_keepalive() {
-        let stream = connect_to_listener(Some(Duration::from_secs(60))).await;
-
-        let user_timeout = socket2::SockRef::from(&stream).tcp_user_timeout();
-        assert_eq!(user_timeout.unwrap(), Some(Duration::from_secs(60)));
-    }
-
-    #[cfg(target_os = "linux")]
-    #[tokio::test]
-    async fn the_ssh_socket_keeps_the_kernel_timeout_without_keepalive() {
-        let stream = connect_to_listener(None).await;
-
-        let user_timeout = socket2::SockRef::from(&stream).tcp_user_timeout();
-        assert_eq!(user_timeout.unwrap(), None);
     }
 }

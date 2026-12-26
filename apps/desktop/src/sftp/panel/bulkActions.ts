@@ -132,25 +132,21 @@ export class BulkActions {
   }
 
   private async moveInto(source: MoveSource, dir: string): Promise<void> {
-    const steps = planMoves(source, dir, new Set(this.deps.list.names()));
-    this.deps.controls.setBusy(true);
+    const steps = planMoves(source, dir, this.deps.browser.names());
     let result: BulkResult = { done: 0, firstError: null };
-    try {
+    await this.deps.browser.applyInPlace({ deviceId: source.deviceId, dir }, async () => {
       result = await runEach(steps, (step) => runMoveStep(source.deviceId, step));
-    } finally {
       this.deps.clipboard.clear();
-      await this.deps.browser.loadDir(dir); // reflect the moved entries; also setBusy(false)
-      this.finishBulk(tp("sftp.moved", result.done), result);
-    }
+    });
+    this.finishBulk(tp("sftp.moved", result.done), result);
   }
 
-  /** Hold `busy` for the whole loop, so the listing can't change under it. */
   private async deleteEntries({ deviceId, dir, entries }: BulkSelection): Promise<void> {
-    if (!this.deps.session.isConnectedTo(deviceId)) return;
-    this.deps.list.clearHover();
-    this.deps.controls.setBusy(true);
-    const result = await runEach(entries, (entry) => removeEntry(deviceId, dir, entry));
-    await this.deps.browser.loadDir(dir); // re-lists + clears `busy`
+    let result: BulkResult = { done: 0, firstError: null };
+    await this.deps.browser.applyInPlace({ deviceId, dir }, async () => {
+      this.deps.list.clearHover();
+      result = await runEach(entries, (entry) => removeEntry(deviceId, dir, entry));
+    });
     this.finishBulk(tp("sftp.deleted", result.done), result);
   }
 

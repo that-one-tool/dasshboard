@@ -24,9 +24,9 @@
 //! File transfers **stream chunk-by-chunk between the remote SFTP file and a
 //! local [`tokio::fs::File`]** (`download_to_file` / `upload_from_file`),
 //! never holding more than one `TRANSFER_CHUNK` in memory, so an arbitrarily
-//! large file transfers in constant memory. A download streams into a sibling
-//! `.part` file and is renamed onto the target only on success, so a failed or
-//! cancelled download never truncates or deletes an existing file; a failed
+//! large file transfers in constant memory. A download streams into a new sibling
+//! `.<random>.part` file and is renamed onto the target only on success, so a
+//! failed or cancelled download never truncates or deletes an existing file; a failed
 //! upload removes the remote file only if the upload itself created it. The
 //! whole-file-in-memory [`SftpManager::read_file`] /
 //! [`SftpManager::write_file`] helpers are retained only for the integration
@@ -38,6 +38,7 @@ mod manager;
 mod names;
 mod transfer;
 mod tree;
+mod upload_failure;
 mod whole_file;
 
 use serde::Serialize;
@@ -47,6 +48,8 @@ use crate::ssh::params::SshTarget;
 
 pub use manager::SftpManager;
 pub(crate) use names::ensure_storable_target;
+#[doc(hidden)]
+pub use upload_failure::UploadFailure;
 
 /// One directory entry returned to the frontend for the file browser. Non-secret
 /// (a remote path/name and public stat fields only).
@@ -78,6 +81,20 @@ pub struct SftpEntry {
 pub struct RemoteStamp {
     pub size: u64,
     pub mtime: Option<u32>,
+}
+
+/// Which machine and login a connection reaches, the jump host included. An
+/// edit compares it, so it never writes over another server without asking.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ServerId(Vec<(String, u16, String)>);
+
+impl ServerId {
+    fn of(target: &SshTarget) -> Self {
+        let jump = target.jump.iter();
+        let jump = jump.map(|hop| (hop.host.clone(), hop.port, hop.username.clone()));
+        let server = (target.host.clone(), target.port, target.username.clone());
+        ServerId(std::iter::once(server).chain(jump).collect())
+    }
 }
 
 /// The connection-shaped parameters for an SFTP connect, built by the

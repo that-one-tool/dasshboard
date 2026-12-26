@@ -267,7 +267,7 @@ export const zh: Messages = {
 	"devices.imported.one": "已导入 {count} 个设备",
 	"devices.imported.other": "已导入 {count} 个设备",
 	"devices.importRisks.title": "检查导入的设置",
-	"devices.importRisks.lead": "此文件中的部分设备包含会在本机上执行操作的设置：",
+	"devices.importRisks.lead": "此文件中的部分设备包含会在本机上执行操作或在您的服务器上运行命令的设置：",
 	"devices.importRisks.advice": "请只导入来自可信来源的文件。",
 	"devices.importRisks.confirm": "导入",
 	"devices.importRisks.more.one": "……以及另外 {count} 个设备",
@@ -281,6 +281,7 @@ export const zh: Messages = {
 	"devices.importRisk.networkSerialPort": "位于网络共享上的串口",
 	"devices.importRisk.networkShellDir": "在网络文件夹中启动",
 	"devices.importRisk.replacesForwards": "会替换已保存的设备，其转发可能像之前一样启动",
+	"devices.importRisk.serverSnippet": "打开时在服务器的 Shell 中输入命令",
 	"devices.importRisk.trustedX11Forwarding": "受信任的 X11 转发（服务器可以读取您的按键和屏幕）",
 	"devices.importRisk.untrustedX11Forwarding": "不受信任的 X11 转发（服务器可以在您的屏幕上打开窗口）",
 	"devices.importedSsh.one": "已从 SSH 配置导入 {count} 个设备",
@@ -550,6 +551,11 @@ export const zh: Messages = {
 	"sftp.edit.conflict.overwrite": "覆盖服务器上的副本",
 	"sftp.edit.conflict.discard": "放弃我的更改",
 	"sftp.edit.conflict.later": "稍后再说",
+	"sftp.recovered.title": "未上传的编辑",
+	"sftp.recovered.lead": "DaSSHboard 在这些编辑过的文件传到服务器之前就已关闭。副本会一直保留在 {folder} 中，直到您将其删除：",
+	"sftp.recovered.more.one": "……以及另外 {count} 个文件",
+	"sftp.recovered.more.other": "……以及另外 {count} 个文件",
+	"sftp.recovered.show": "显示文件夹",
 
 	/* -- trusted hosts dialog ----------------------------------------------- */
 	"knownHosts.title": "受信任的主机",

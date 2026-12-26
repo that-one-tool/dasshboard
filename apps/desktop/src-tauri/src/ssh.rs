@@ -1,5 +1,6 @@
 //! The SSH connection layer shared by shells (`session`), tunnels and SFTP.
 
+mod abandon_guard;
 pub(crate) mod close;
 mod conn_log;
 pub mod connector;
@@ -10,3 +11,4 @@ mod interactive_auth;
 pub(crate) mod latency;
 pub mod params;
 pub mod prompts;
+mod tcp_connect;

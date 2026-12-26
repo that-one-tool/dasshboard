@@ -35,6 +35,7 @@
   bulk actions, bookmarks and chmod.
 - **Edit remote files** — open a remote file in your editor; every save is
   uploaded back, with a warning if the file changed on the server meanwhile.
+  Edits not uploaded when the app closes are kept; the next launch says where.
 - **Commands on connect** — a per-device snippet typed in as soon as the shell opens.
 - **Command library** — saved commands sent with a click to the focused pane, or
   to every broadcasting pane; import/export as JSON.
@@ -70,8 +71,7 @@
   do to your display.
 - Importing a devices file first lists any settings that act on your machine
   (agent or X11 forwarding, forwards that start on their own, local shell
-  commands)
-  for you to confirm.
+  commands) or run commands on your servers, for you to confirm.
 - Strict CSP, no remote content.
 
 ## Download

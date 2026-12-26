@@ -66,8 +66,9 @@ the layout module by module.
 - **Frontend**: Vitest, with happy-dom for the DOM tests. Tests sit next to
   the code as `*.test.ts`.
 - **Backend**: unit tests inside each module. `src-tauri/tests/ssh_it.rs`,
-  `sftp_it.rs` and `latency_it.rs` run integration tests against an in-process
-  `russh` server, so you don't need Docker or an SSH daemon.
+  `sftp_it.rs`, `latency_it.rs` and `endings_it.rs` run integration tests against
+  an in-process `russh` server, so you don't need Docker or an SSH daemon.
+  `abandoned_connect_it.rs` connects to a server that goes silent.
 - The serial byte pump is tested against an in-memory pipe, so you don't need a
   COM port. Local-shell tests spawn a real `cmd.exe` or `/bin/sh`.
 - **Ratchets**: ESLint caps functions at complexity 3 and 20 lines; older
@@ -100,10 +101,19 @@ the Flatpak):
 | `devices.json`         | Saved devices (never secrets)                                             |
 | `profiles.json`        | Profiles (one or more tabs each) and the default profile id               |
 | `settings.json`        | Terminal appearance, language, keepalive, SFTP idle timeout and editor command, last profile, update check on launch, close to tray |
-| `known_hosts.json`     | Trusted host keys (TOFU), and `resetAt` when it replaced a damaged file (unknown hosts warn until dismissed in Trusted hosts); never overwritten while unreadable |
+| `known_hosts.json`     | Trusted host keys (TOFU), and `resetAt` when it replaced a damaged file (unknown hosts warn until dismissed in Trusted hosts) |
 | `sftp_bookmarks.json`  | SFTP bookmarks for each device                                            |
 | `commands.json`        | The command library (name, command, whether it runs with Enter)           |
 | `workspace_state.json` | Open tabs, Files panel and side-menu widths, side menu collapsed, tunnels left running/stopped, collapsed device sections, per instance (not synced) |
+
+None of these files is overwritten while it can't be read. Edited remote files
+not uploaded when the app closed are kept in `recovered-edits` in the app data
+directory (`%APPDATA%\com.dasshboard.app\` on Windows,
+`~/Library/Application Support/com.dasshboard.app/` on macOS,
+`~/.local/share/com.dasshboard.app/` on Linux,
+`~/.var/app/io.github.that_one_tool.DaSSHboard/data/com.dasshboard.app/` in the
+Flatpak). One that could not be moved there stays in the app cache folder
+(`sftp-edit/`) until a later launch can move it; it is never swept.
 
 When another running instance changes `devices.json`, `profiles.json`,
 `settings.json`, `known_hosts.json`, `sftp_bookmarks.json` or `commands.json`, a file watcher

@@ -10,6 +10,18 @@ export interface SftpEditInfo {
   name: string;
 }
 
+/** An edit that was not uploaded when the app quit. */
+export interface RecoveredFile {
+  name: string;
+  remotePath: string;
+}
+
+/** The kept copies of edits that were not uploaded, and the folder holding them. */
+export interface RecoveredEdits {
+  folder: string;
+  files: RecoveredFile[];
+}
+
 /** Whether a saved edit needs uploading: `unchanged` (same content as the last
  * sync), `clean` (safe to upload), or `conflict` (the remote changed too). */
 export type SftpEditCheck = "unchanged" | "clean" | "conflict";
@@ -56,6 +68,21 @@ export async function sftpEditDiscard(editId: string): Promise<void> {
 /** Ends an edit and deletes its local copy. Unknown ids are a no-op. */
 export async function sftpEditClose(editId: string): Promise<void> {
   await invokeChecked<void>("sftp_edit_close", { editId });
+}
+
+/** The ids of the edits the backend still holds open. */
+export async function sftpEditIds(): Promise<string[]> {
+  return invokeChecked<string[]>("sftp_edit_ids");
+}
+
+/** The kept edits the user has not been told about yet, or `null`. */
+export async function recoveredEdits(): Promise<RecoveredEdits | null> {
+  return invokeChecked<RecoveredEdits | null>("recovered_edits");
+}
+
+/** Marks the kept edits as told; the copies stay on disk. */
+export async function dismissRecoveredEdits(): Promise<void> {
+  await invokeChecked<void>("dismiss_recovered_edits");
 }
 
 /** Subscribes to `sftp_edit_changed`: an edit's local copy was saved. */

@@ -106,4 +106,31 @@ describe("PanelBookmarks", () => {
     await bookmarks.toggle();
     expect(hooks.notifyError).toHaveBeenCalledWith({ code: "Io", message: "disk full" });
   });
+
+  const lateAnswers: [string, () => Promise<string[]>][] = [
+    ["answer", async () => ["/late"]],
+    ["failure", () => Promise.reject(new Error("io"))],
+  ];
+
+  for (const [name, settle] of lateAnswers) {
+    it(`ignores a late ${name} for a device the panel has left`, async () => {
+      const { els, session, bookmarks } = setup();
+      session.markConnected("b");
+      await bookmarks.load("b");
+      vi.mocked(sftpBookmarks).mockImplementationOnce(settle);
+      await bookmarks.load("a");
+      expect(chipPaths(els)).toEqual(["/etc", "/home/j"]);
+    });
+
+    it(`ignores a late ${name} once disconnected`, async () => {
+      const { els, session, bookmarks } = setup();
+      await bookmarks.load("a");
+      session.markDisconnected();
+      vi.mocked(sftpBookmarks).mockImplementationOnce(settle);
+      await bookmarks.load("a");
+      session.markConnected("a");
+      bookmarks.render();
+      expect(chipPaths(els)).toEqual(["/etc", "/home/j"]);
+    });
+  }
 });

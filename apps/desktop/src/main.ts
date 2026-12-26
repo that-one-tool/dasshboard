@@ -18,6 +18,7 @@ import { initHostKeyDialog } from "./terminal/hostKeyDialog";
 import { initAuthPromptDialog } from "./terminal/authPromptDialog";
 import { initTunnelsPanel } from "./tunnels/tunnelsPanel";
 import { initSftpPanel } from "./sftp/sftpPanel";
+import { showRecoveredEdits } from "./sftp/recoveredEdits";
 import { initCommandsPanel } from "./commandLibrary/commandsPanel";
 import { openAboutDialog } from "./ui/aboutDialog";
 import { UpdateController } from "./updates/updateController";
@@ -81,6 +82,7 @@ async function initApp(): Promise<void> {
 	wireLocaleChange(views);
 	void initTrayLabels();
 	checkUpdatesOnLaunch(updates, settings);
+	void showRecoveredEdits({ onError: showAppError });
 }
 
 /** What needs nothing else: header icons and the dialogs any part may raise. */

@@ -2,29 +2,43 @@
 //! without holding the value's lock, and swaps it in once stored, so a reader
 //! (often on the UI thread) never waits for a disk write. Writes take turns:
 //! each one starts from the value the one before it stored, and the file ends
-//! with the value the last one stored.
+//! with the value the last one stored. A value whose file could not be read
+//! is never written over it.
 
 use std::sync::{Mutex, MutexGuard};
 
 use crate::atomic_file::lock;
+use crate::error::AppError;
 
 pub struct StoreCell<T> {
     value: Mutex<T>,
-    writes: Mutex<()>,
+    /// Held for a write's turn; `false` while the file was never read.
+    writes: Mutex<bool>,
 }
 
 /// A write's exclusive turn. Dropping it without [`commit`](Self::commit)
 /// leaves the value as it was (a failed persist).
 pub struct WriteTurn<'a, T> {
     cell: &'a StoreCell<T>,
-    _turn: MutexGuard<'a, ()>,
+    was_read: MutexGuard<'a, bool>,
 }
 
 impl<T: Clone> StoreCell<T> {
     pub fn new(value: T) -> Self {
+        Self::with_read_flag(value, true)
+    }
+
+    /// The value of a file's first read; `None` (unreadable) stands in with
+    /// `default` until a later read succeeds.
+    pub fn from_read(read: Option<T>, default: T) -> Self {
+        let was_read = read.is_some();
+        Self::with_read_flag(read.unwrap_or(default), was_read)
+    }
+
+    fn with_read_flag(value: T, was_read: bool) -> Self {
         StoreCell {
             value: Mutex::new(value),
-            writes: Mutex::new(()),
+            writes: Mutex::new(was_read),
         }
     }
 
@@ -42,9 +56,29 @@ impl<T: Clone> StoreCell<T> {
     /// turn is dropped.
     pub fn begin_write(&self) -> WriteTurn<'_, T> {
         WriteTurn {
-            _turn: lock(&self.writes),
+            was_read: lock(&self.writes),
             cell: self,
         }
+    }
+
+    /// [`begin_write`](Self::begin_write) for a change to be saved: a file
+    /// never read is read now, and the write refused if it still can't be.
+    pub fn begin_loaded_write(
+        &self,
+        file_name: &str,
+        reread: impl FnOnce() -> Option<T>,
+    ) -> Result<WriteTurn<'_, T>, AppError> {
+        let mut turn = self.begin_write();
+        if !*turn.was_read {
+            let value = reread().ok_or_else(|| {
+                AppError::Io(format!(
+                    "{file_name} can't be read, so the change was not saved"
+                ))
+            })?;
+            turn.publish(value);
+            *turn.was_read = true;
+        }
+        Ok(turn)
     }
 }
 
@@ -61,10 +95,14 @@ impl<T: Clone> WriteTurn<'_, T> {
     }
 
     /// Makes the persisted `value` the current one and ends the turn.
-    pub fn commit(self, value: T) {
+    pub fn commit(mut self, value: T) {
+        *self.was_read = true;
         *lock(&self.cell.value) = value;
     }
 }
+
+#[cfg(test)]
+mod unreadable_tests;
 
 #[cfg(test)]
 mod tests {

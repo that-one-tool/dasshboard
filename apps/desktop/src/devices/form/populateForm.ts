@@ -74,5 +74,5 @@ function ensureBaudOption(root: ParentNode, baudRate: number): void {
   if (!select) return;
   const value = String(baudRate);
   if (Array.from(select.options).some((o) => o.value === value)) return;
-  select.appendChild(createOption(value, `${value} (custom)`));
+  select.appendChild(createOption(value, value));
 }

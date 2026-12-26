@@ -27,7 +27,7 @@ pub(super) struct TunnelContext {
 
 /// The full lifecycle of one tunnel task: connect+auth (racing an early stop,
 /// and queuing forward changes made meanwhile), bind the forwards, then serve
-/// until stopped, the last bound forward is released, or the transport drops.
+/// until stopped, no bound forward is left, or the transport drops.
 /// Returns `Ok(())` for any clean end and `Err` for a failure that should
 /// surface as `tunnel_status: error`.
 pub(super) async fn run_tunnel(

@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::atomic_file;
 use crate::device::Device;
 use crate::error::AppError;
-use crate::store_cell::StoreCell;
+use crate::store_cell::{StoreCell, WriteTurn};
 
 const DEVICES_FILE: &str = "devices.json";
 const CURRENT_VERSION: u32 = 1;
@@ -35,18 +35,18 @@ impl DeviceStore {
     /// Loads `dir/devices.json`. Never panics and never returns an error to
     /// the caller:
     /// - missing file → empty store (the file is created on first save);
-    /// - unreadable/corrupt file → the bad file is renamed to
-    ///   `devices.json.corrupt-<unix-seconds>` (best effort; a failure to
-    ///   back it up is logged, not fatal) and the store starts empty.
+    /// - corrupt file → renamed to `devices.json.corrupt-<unix-seconds>`
+    ///   (best effort; a failure is logged, not fatal), empty store;
+    /// - unreadable file → empty store, not saved over until it can be read.
     ///
     /// Both recovery paths log a single line to stderr (never containing
     /// secret material — `devices.json` never holds secrets in the first
     /// place, per SPEC.md §4).
     pub fn load(dir: PathBuf) -> Self {
-        let devices = Self::read_from_disk(&dir).unwrap_or_default();
+        let devices = StoreCell::from_read(Self::read_from_disk(&dir), Vec::new());
         DeviceStore {
             dir,
-            devices: StoreCell::new(devices),
+            devices,
             edits: Mutex::new(()),
         }
     }
@@ -77,6 +77,11 @@ impl DeviceStore {
         )
     }
 
+    fn begin_save(&self) -> Result<WriteTurn<'_, Vec<Device>>, AppError> {
+        self.devices
+            .begin_loaded_write(DEVICES_FILE, || Self::read_from_disk(&self.dir))
+    }
+
     /// All devices, never including secret material (there is none in this
     /// struct to begin with — see `crate::secret`).
     pub fn list(&self) -> Vec<Device> {
@@ -101,7 +106,7 @@ impl DeviceStore {
 
         // Persist-then-commit: the new list becomes current only once stored,
         // so a write failure never leaves memory diverged from disk.
-        let turn = self.devices.begin_write();
+        let turn = self.begin_save()?;
         let mut candidate = turn.current();
         match candidate.iter_mut().find(|d| d.id == device.id) {
             Some(existing) => *existing = device.clone(),
@@ -115,7 +120,7 @@ impl DeviceStore {
     /// Removes the device with the given id. Returns `AppError::NotFound`
     /// if no device with that id exists.
     pub fn delete(&self, id: &str) -> Result<(), AppError> {
-        let turn = self.devices.begin_write();
+        let turn = self.begin_save()?;
         let mut candidate = turn.current();
         let index = candidate
             .iter()
@@ -132,7 +137,7 @@ impl DeviceStore {
     /// longer exists. Only writes `devices.json` if something actually changed.
     /// Mirrors `ProfileStore::clear_device`, called from the same delete cleanup.
     pub fn clear_proxy_jump(&self, jump_id: &str) -> Result<(), AppError> {
-        let turn = self.devices.begin_write();
+        let turn = self.begin_save()?;
         let mut candidate = turn.current();
         let mut changed = false;
         for device in candidate.iter_mut() {

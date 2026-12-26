@@ -266,7 +266,7 @@ export const it: Messages = {
 	"devices.imported.one": "{count} dispositivo importato",
 	"devices.imported.other": "{count} dispositivi importati",
 	"devices.importRisks.title": "Controlla le impostazioni importate",
-	"devices.importRisks.lead": "Alcuni dispositivi in questo file hanno impostazioni che agiscono su questo computer:",
+	"devices.importRisks.lead": "Alcuni dispositivi in questo file hanno impostazioni che agiscono su questo computer o eseguono comandi sui tuoi server:",
 	"devices.importRisks.advice": "Importa solo file provenienti da una fonte attendibile.",
 	"devices.importRisks.confirm": "Importa",
 	"devices.importRisks.more.one": "…e {count} altro dispositivo",
@@ -280,6 +280,7 @@ export const it: Messages = {
 	"devices.importRisk.networkSerialPort": "porta seriale su una condivisione di rete",
 	"devices.importRisk.networkShellDir": "si avvia in una cartella di rete",
 	"devices.importRisk.replacesForwards": "sostituisce un dispositivo salvato, quindi i suoi inoltri potrebbero avviarsi come prima",
+	"devices.importRisk.serverSnippet": "digita comandi nella shell del server all'apertura",
 	"devices.importRisk.trustedX11Forwarding": "inoltro X11 attendibile (il server può leggere i tuoi tasti e il tuo schermo)",
 	"devices.importRisk.untrustedX11Forwarding": "inoltro X11 non attendibile (il server può aprire finestre sul tuo schermo)",
 	"devices.importedSsh.one": "{count} dispositivo importato dalla config SSH",
@@ -550,6 +551,11 @@ export const it: Messages = {
 	"sftp.edit.conflict.overwrite": "Sovrascrivi la copia sul server",
 	"sftp.edit.conflict.discard": "Scarta le mie modifiche",
 	"sftp.edit.conflict.later": "Non ora",
+	"sftp.recovered.title": "Modifiche non caricate",
+	"sftp.recovered.lead": "DaSSHboard si è chiuso prima che questi file modificati raggiungessero il server. Le copie restano in {folder} finché non le elimini:",
+	"sftp.recovered.more.one": "…e {count} altro file",
+	"sftp.recovered.more.other": "…e altri {count} file",
+	"sftp.recovered.show": "Mostra cartella",
 
 	/* -- trusted hosts dialog ----------------------------------------------- */
 	"knownHosts.title": "Host attendibili",

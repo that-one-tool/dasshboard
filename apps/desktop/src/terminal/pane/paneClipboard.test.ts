@@ -18,7 +18,7 @@ describe("PaneClipboard", () => {
   let readText: ReturnType<typeof vi.fn<() => Promise<string>>>;
   let writeText: ReturnType<typeof vi.fn<(text: string) => Promise<void>>>;
   let paste: ReturnType<typeof vi.fn<(text: string) => void>>;
-  let canPaste: boolean;
+  let sessionId: string | null;
   let selection: string;
   let clipboard: PaneClipboard;
 
@@ -31,11 +31,11 @@ describe("PaneClipboard", () => {
     writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText, writeText } });
     paste = vi.fn<(text: string) => void>();
-    canPaste = true;
+    sessionId = "s1";
     selection = "";
     clipboard = new PaneClipboard(terminalEl, {
       selection: () => selection,
-      canPaste: () => canPaste,
+      pasteSession: () => sessionId,
       paste,
     });
   });
@@ -61,7 +61,7 @@ describe("PaneClipboard", () => {
   });
 
   it("does not even read the clipboard when it may not paste", async () => {
-    canPaste = false;
+    sessionId = null;
     terminalEl.dispatchEvent(new Event("contextmenu"));
     await flush();
     expect(readText).not.toHaveBeenCalled();
@@ -86,9 +86,46 @@ describe("PaneClipboard", () => {
     confirmMock.mockReturnValue(new Promise((resolve) => (accept = resolve)));
     clipboard.pasteFromShortcut();
     await flush();
-    canPaste = false;
+    sessionId = null;
     accept(true);
     await flush();
+    expect(paste).not.toHaveBeenCalled();
+  });
+
+  /** A multi-line paste held at its confirm; returns the accept. */
+  async function pasteAwaitingConfirm(): Promise<(ok: boolean) => void> {
+    readText.mockResolvedValue("a\nb\n");
+    let accept: (ok: boolean) => void = () => {};
+    confirmMock.mockReturnValue(new Promise((resolve) => (accept = resolve)));
+    clipboard.pasteFromShortcut();
+    await flush();
+    return accept;
+  }
+
+  it("drops a confirmed paste after a drop and a reconnect", async () => {
+    const accept = await pasteAwaitingConfirm();
+    sessionId = "s2";
+    accept(true);
+    await flush();
+    expect(paste).not.toHaveBeenCalled();
+  });
+
+  it("drops a paste when the session changed while the clipboard was read", async () => {
+    let deliver: (text: string) => void = () => {};
+    readText.mockReturnValue(new Promise((resolve) => (deliver = resolve)));
+    clipboard.pasteFromShortcut();
+    sessionId = "s2";
+    deliver("ls");
+    await flush();
+    expect(paste).not.toHaveBeenCalled();
+  });
+
+  it("takes a native paste's session at the event, and asks nothing once it is gone", async () => {
+    sessionId = null;
+    nativePaste("a\nb");
+    sessionId = "s2";
+    await flush();
+    expect(confirmMock).not.toHaveBeenCalled();
     expect(paste).not.toHaveBeenCalled();
   });
 
