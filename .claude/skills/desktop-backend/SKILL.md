@@ -42,7 +42,8 @@ fixtures on purpose.
   hosts are `Unverifiable` (loud prompt).
 - `secret.rs` — OS keychain (service `DaSSHboard`).
 - `ssh/` — shared SSH connect: parameters, auth (incl. keyboard-interactive),
-  prompts, connect deadline, TCP socket options, host-key handler, jump host,
+  prompts, connect deadline, TCP socket options, host-key handler, jump host
+  (`jump_channel`: its channel, watched until the jump host closed it),
   `close` (every SSH teardown, each goodbye bounded). `connector` —
   `SshConnector` (`AppState.ssh`): the one trust store, prompt registry and
   timeouts; shells, tunnels and SFTP connect and close only through it.

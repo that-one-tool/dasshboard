@@ -16,7 +16,7 @@ use super::handler::SshHandler;
 /// stalled server must not hold up app quit (`disconnect_all` waits ~1 s).
 pub(crate) const CLOSE_GRACE: Duration = Duration::from_millis(300);
 /// How long closing a jump host waits for the target riding it to get its
-/// own disconnect through first.
+/// own disconnect through, and for the jump host to close its channel.
 const TARGET_CLOSE_GRACE: Duration = Duration::from_millis(250);
 
 /// Send the target, then the jump host, an SSH disconnect, so neither sees a

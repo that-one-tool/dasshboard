@@ -26,6 +26,8 @@ pub(crate) struct TestServerHandler {
     pub(crate) x11_probe: Option<mpsc::UnboundedSender<Option<String>>>,
     pub(crate) x11_flood: Option<(usize, mpsc::UnboundedSender<usize>)>,
     pub(crate) jump_x11_probe: Option<mpsc::UnboundedSender<bool>>,
+    pub(crate) jump_close_probe: Option<mpsc::UnboundedSender<bool>>,
+    pub(crate) jump_keeps_channel: Option<mpsc::UnboundedSender<()>>,
     pub(crate) stall_jump_after: Option<usize>,
     pub(crate) frozen: Option<mpsc::UnboundedSender<()>>,
     pub(crate) pty_sizes: Option<mpsc::UnboundedSender<PtySize>>,
@@ -55,6 +57,9 @@ impl Drop for TestServerHandler {
     fn drop(&mut self) {
         for listener in self.remote_listeners.values() {
             listener.abort();
+        }
+        if let Some(gone) = &self.jump_keeps_channel {
+            let _ = gone.send(());
         }
     }
 }
@@ -167,11 +172,23 @@ impl server::Handler for TestServerHandler {
             // a real ProxyJump hop rather than an echo).
             let host = host_to_connect.to_string();
             let port = port_to_connect as u16;
+            let (handle, id) = (session.handle(), channel.id());
+            let close_probe = self.jump_close_probe.clone();
+            let keeps_channel = self.jump_keeps_channel.is_some();
             tokio::spawn(async move {
                 if let Ok(mut tcp) = TcpStream::connect((host.as_str(), port)).await {
                     let _ = tcp.set_nodelay(true);
                     let mut stream = channel.into_stream();
                     let _ = tokio::io::copy_bidirectional(&mut stream, &mut tcp).await;
+                    if let Some(probe) = close_probe {
+                        // A far jump host: its channel close comes well after its EOF.
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                        let _ = probe.send(handle.eof(id).await.is_ok());
+                    }
+                    if keeps_channel {
+                        // Holds `stream`: dropping it would close the channel.
+                        std::future::pending::<()>().await;
+                    }
                 }
             });
         } else {

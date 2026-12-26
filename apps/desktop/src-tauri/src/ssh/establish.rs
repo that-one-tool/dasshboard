@@ -16,6 +16,7 @@ use super::conn_log::{log_auth_attempt, timed_connect};
 use super::deadline::ConnectDeadline;
 use super::handler::SshHandler;
 use super::interactive_auth::{finish_authentication, KbdTransport};
+use super::jump_channel::open_jump_stream;
 use super::params::{AuthCredentials, Endpoint, JumpHop};
 use super::tcp_connect::connect_tcp;
 use crate::error::AppError;
@@ -299,7 +300,8 @@ async fn connect_through_jump(
             ))
         })?;
 
-    let (stream, target_done) = read_ahead(channel.into_stream());
+    let (stream, closed) = open_jump_stream(channel);
+    let (stream, target_done) = read_ahead(stream, closed);
     let target_handle =
         establish_over_stream(stream, target.username, target.creds, target_handler).await?;
 
@@ -313,7 +315,8 @@ async fn connect_through_jump(
 /// A jump host's connection, which must outlive the target riding it.
 pub(super) struct JumpConnection {
     pub(super) handle: client::Handle<SshHandler>,
-    /// Closed once the target's last bytes went out on the jump channel.
+    /// Closed once the target's last bytes went out on the jump channel and
+    /// the jump host closed it.
     pub(super) target_done: watch::Receiver<()>,
 }
 
@@ -323,8 +326,12 @@ pub(super) struct JumpConnection {
 /// block handing it more data, in front of the window adjust that write is
 /// waiting for. Any cap brings that back: the target's channels each leave up
 /// to a window unread.
-/// The returned receiver is closed once the bridge ended.
-fn read_ahead<S>(channel: S) -> (DuplexStream, watch::Receiver<()>)
+/// The returned receiver is closed once the bridge ended and `channel_closed`
+/// is done.
+fn read_ahead<S>(
+    channel: S,
+    channel_closed: impl Future + Send + 'static,
+) -> (DuplexStream, watch::Receiver<()>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -332,6 +339,7 @@ where
     let (done, target_done) = watch::channel(());
     tokio::spawn(async move {
         let _ = bridge_until_either_ends(channel_side, channel, Pace::UNLIMITED).await;
+        channel_closed.await;
         drop(done);
     });
     (target_side, target_done)
@@ -432,7 +440,7 @@ mod tests {
     async fn read_ahead_takes_any_amount_while_the_target_is_not_reading() {
         use tokio::io::AsyncWriteExt;
         let (channel, mut jump_side) = tokio::io::duplex(64 * 1024);
-        let (_target_side, _target_done) = read_ahead(channel);
+        let (_target_side, _target_done) = read_ahead(channel, async {});
 
         // Each of the target's channels may leave a window unread: any cap
         // would be reached by enough of them.
@@ -445,11 +453,27 @@ mod tests {
     #[tokio::test]
     async fn read_ahead_reports_done_once_the_target_side_ended() {
         let (channel, _jump_side) = tokio::io::duplex(64);
-        let (target_side, mut target_done) = read_ahead(channel);
+        let (target_side, mut target_done) = read_ahead(channel, async {});
 
         drop(target_side);
 
         let ended = tokio::time::timeout(Duration::from_secs(5), target_done.changed()).await;
         assert!(ended.is_ok(), "the bridge must end with the target");
+    }
+
+    #[tokio::test]
+    async fn read_ahead_is_not_done_before_the_channel_closed() {
+        let (channel, _jump_side) = tokio::io::duplex(64);
+        let (close, closed) = tokio::sync::oneshot::channel::<()>();
+        let (target_side, mut target_done) = read_ahead(channel, closed);
+        drop(target_side);
+        let wait = Duration::from_millis(500);
+
+        let early = tokio::time::timeout(wait, target_done.changed()).await;
+        assert!(early.is_err(), "done before the jump host's close");
+
+        drop(close);
+        let ended = tokio::time::timeout(wait, target_done.changed()).await;
+        assert!(ended.is_ok(), "done once the channel closed");
     }
 }
