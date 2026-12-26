@@ -22,10 +22,12 @@ use std::collections::HashMap;
 use std::hash::Hasher;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+#[cfg(test)]
+use notify::Event;
+use notify::RecommendedWatcher;
 use serde::Serialize;
 
 use crate::error::AppError;
@@ -37,15 +39,13 @@ pub(crate) mod close_tests;
 mod edit_dir;
 mod recovery;
 mod sync;
+mod watcher;
 
 pub use edit_dir::sweep_stale_copies;
 use edit_dir::EditDir;
 pub use recovery::{RecoveredEdits, RecoveredFile, RecoveredNotice};
 use sync::{remote_moved, upload_snapshot, Baseline};
-
-/// Coalesces the burst of events one save produces (write + rename + chmod)
-/// into one notification.
-const DEBOUNCE: Duration = Duration::from_millis(500);
+use watcher::watch_local_copy;
 
 /// Name used when the remote name sanitizes to nothing usable.
 const FALLBACK_NAME: &str = "file";
@@ -377,101 +377,6 @@ fn digest_blocking(path: &Path) -> std::io::Result<u64> {
         }
         hasher.write(&chunk[..n]);
     }
-}
-
-/// Watch the folder holding the copy and report debounced changes to it.
-fn watch_local_copy(
-    local_path: &Path,
-    edit_id: &str,
-    sink: Arc<dyn EditSink>,
-) -> Result<RecommendedWatcher, AppError> {
-    let watch_err =
-        |e: notify::Error| AppError::Io(format!("could not watch the edited file: {e}"));
-    let (tx, rx) = mpsc::channel();
-    let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
-        if let Ok(event) = res {
-            let _ = tx.send(event);
-        }
-    })
-    .map_err(watch_err)?;
-    let folder = local_path.parent().unwrap_or(local_path);
-    watcher
-        .watch(folder, RecursiveMode::NonRecursive)
-        .map_err(watch_err)?;
-    let file_name = local_path.file_name().unwrap_or_default().to_os_string();
-    let edit_id = edit_id.to_string();
-    std::thread::Builder::new()
-        .name("sftp-edit-watch".into())
-        .spawn(move || {
-            debounce_changes(
-                &rx,
-                |e| touches(e, &file_name),
-                || sink.on_local_change(&edit_id),
-            )
-        })
-        .map_err(|e| AppError::Io(format!("could not start the edit watcher: {e}")))?;
-    Ok(watcher)
-}
-
-/// How a burst of watcher events ended.
-enum Burst {
-    Changed,
-    Quiet,
-    /// The watcher was dropped: stop.
-    Closed,
-}
-
-/// Call `fire` once per burst of relevant events, after the burst has been
-/// quiet for [`DEBOUNCE`]. Returns when the watcher (the sender) is dropped.
-fn debounce_changes(
-    rx: &mpsc::Receiver<Event>,
-    relevant: impl Fn(&Event) -> bool,
-    fire: impl Fn(),
-) {
-    loop {
-        match next_burst(rx, &relevant) {
-            Burst::Changed => fire(),
-            Burst::Quiet => {}
-            Burst::Closed => return,
-        }
-    }
-}
-
-fn next_burst(rx: &mpsc::Receiver<Event>, relevant: &impl Fn(&Event) -> bool) -> Burst {
-    let Ok(first) = rx.recv() else {
-        return Burst::Closed;
-    };
-    settle(rx, relevant, relevant(&first))
-}
-
-/// Keep absorbing events until none arrives for [`DEBOUNCE`].
-fn settle(
-    rx: &mpsc::Receiver<Event>,
-    relevant: &impl Fn(&Event) -> bool,
-    mut changed: bool,
-) -> Burst {
-    loop {
-        match rx.recv_timeout(DEBOUNCE) {
-            Ok(event) => changed |= relevant(&event),
-            Err(mpsc::RecvTimeoutError::Timeout) => return burst_of(changed),
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Burst::Closed,
-        }
-    }
-}
-
-fn burst_of(changed: bool) -> Burst {
-    if changed {
-        Burst::Changed
-    } else {
-        Burst::Quiet
-    }
-}
-
-/// Whether an event may have changed the file named `file_name`. Reads are
-/// ignored, and so are the editor's own scratch files (`.swp`, `name~`, …).
-fn touches(event: &Event, file_name: &std::ffi::OsStr) -> bool {
-    !matches!(event.kind, EventKind::Access(_))
-        && event.paths.iter().any(|p| p.file_name() == Some(file_name))
 }
 
 /// The last component of a POSIX remote path.

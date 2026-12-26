@@ -36,6 +36,8 @@ Docs: `README.md` (users, one line per feature), `apps/desktop/README.md`
   approaches are good, show both and let the user choose.
 - Small single-purpose functions, cyclomatic complexity < 4.
 - Quality limits are a ratchet:
+    - Source files stay at most 20,000 bytes, no exceptions
+      (`apps/desktop/scripts/check-file-sizes.mjs`); split by responsibility.
     - `eslint-suppressions.json` only shrinks: after a fix, run
       `npx eslint . --prune-suppressions`.
     - `src-tauri/clippy.toml` limits only tighten.

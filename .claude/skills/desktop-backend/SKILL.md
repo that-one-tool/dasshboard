@@ -24,6 +24,8 @@ fixtures on purpose.
 
 - `device.rs`, `profile.rs`, `settings.rs` — domain models. Validation and
   settings clamps are mirrored in the frontend; change both sides together.
+  `device/`: `connection` (how a device connects; records without a `kind`),
+  `forward` (port forwards and their rules).
 - Stores (`store`, `profile_store`, `known_hosts`, `bookmark_store`,
   `command_library`, `workspace_store`, settings in `settings.rs`) — JSON files in the app-config dir, all
   written through `atomic_file.rs` (atomic write, backup, recovery).
@@ -64,7 +66,8 @@ fixtures on purpose.
   `commands/logs.rs` reads, clears and takes frontend lines.
 - Terminal sessions: `session.rs` (SSH shells: `spawn_shell`,
   `test_connection`; `session/shell_setup.rs` readies the channel),
-  `serial.rs`, `local_shell.rs` (local PTY).
+  `serial.rs`, `local_shell.rs` (local PTY; `local_shell/command`: the command
+  it runs, per platform).
   `session_registry.rs` (`AppState.sessions`) owns every Session: ids,
   lifecycle (cleanup survives a runner panic), write/resize/disconnect; each
   kind gives only its runner, behind a small spawn helper. Input is a bounded
@@ -82,7 +85,7 @@ fixtures on purpose.
   changed), `tree` (folders), `names` (path safety),
   `whole_file` (in-memory, integration tests only);
   `sftp_edit.rs` edit in place, with `sftp_edit/`: `edit_dir` (each edit's
-  private folder), `sync` (baseline, upload; another server is a conflict),
+  private folder), `watcher` (reports each burst of saves once), `sync` (baseline, upload; another server is a conflict),
   `close` (quit, and copies that could not be kept), `recovery` (copies not
   uploaded are kept at quit, told at the next launch). `editor.rs` opens the file in a text editor, never with
   the default action.

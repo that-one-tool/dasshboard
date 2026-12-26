@@ -22,7 +22,10 @@ import { PaneFocus } from "./grid/paneFocus";
 import { t } from "./i18n";
 import type { TerminalSettings } from "./ipc";
 import type { DeviceCatalog } from "./devices/deviceCatalog";
-import { draggedModel, layoutGrid, type DragAxis, type SplitterDrag } from "./grid/gridSplitters";
+import { layoutGrid } from "./grid/gridSplitters";
+import { SplitterDragger } from "./grid/splitterDragger";
+import { createLiveCells, destroyCell, type Cell } from "./grid/gridCells";
+import { copySnapshot, modelOf, snapshotOf } from "./grid/gridSnapshot";
 import {
   markActivePreset,
   renderGridToolbar,
@@ -47,12 +50,6 @@ export interface GridOptions {
   /** A pane's status changed (or a pane went away): the side menu recounts
    * the connected devices. */
   onConnectionChange?: () => void;
-}
-
-/** One grid cell: the wrapper element (grid item) and its `TerminalPane`. */
-interface Cell {
-  wrapper: HTMLElement;
-  pane: TerminalPane;
 }
 
 export class Grid {
@@ -82,12 +79,16 @@ export class Grid {
   private toolbar: HTMLElement | null = null;
   private container: HTMLElement | null = null;
 
-  // Splitter drag state. `drag` is non-null only while a splitter is held; the
-  // pointer position is coalesced into a single rAF so we relayout/re-fit at most
-  // once per frame instead of on every mousemove.
-  private drag: SplitterDrag | null = null;
-  private dragPointer = { x: 0, y: 0 };
-  private dragRaf = 0;
+  private readonly splitterDragger = new SplitterDragger({
+    container: () => this.container,
+    model: () => this.model,
+    panes: () => this.cells.map((cell) => cell.pane),
+    applyModel: (model) => {
+      this.model = model;
+      this.applyLayout();
+    },
+    onEnd: () => this.emitChange(),
+  });
 
   constructor(root: HTMLElement, options: GridOptions) {
     this.root = root;
@@ -105,7 +106,7 @@ export class Grid {
     this.container = requireEl<HTMLElement>(this.root, ".grid-container");
     this.renderToolbar();
 
-    const cells = await this.createLiveCells(paneCount(this.model));
+    const cells = await this.createCells(paneCount(this.model));
     if (!cells) return;
     this.cells = cells;
     this.container.append(...this.cells.map((c) => c.wrapper));
@@ -251,7 +252,7 @@ export class Grid {
   ): Promise<void> {
     this.disposeCells(remap.dropped);
     const kept = this.cells.slice(0, paneCount(next));
-    const added = await this.createLiveCells(remap.added.length);
+    const added = await this.createCells(remap.added.length);
     if (!added) return;
     this.cells = [...kept, ...added];
     this.model = next;
@@ -286,15 +287,7 @@ export class Grid {
   /** A comparable snapshot of the live workspace (grid + row-major device ids). */
   snapshot(): WorkspaceSnapshot {
     if (this.loadingSnapshot) return copySnapshot(this.loadingSnapshot);
-    return {
-      grid: {
-        rows: this.model.rows,
-        cols: this.model.cols,
-        rowSizes: [...this.model.rowSizes],
-        colSizes: [...this.model.colSizes],
-      },
-      panes: this.cells.map((c) => c.pane.getDeviceId()),
-    };
+    return snapshotOf(this.model, this.cells.map((c) => c.pane.getDeviceId()));
   }
 
   /** False while a load is still building its panes: {@link snapshot} would
@@ -408,7 +401,7 @@ export class Grid {
     this.teardownAllCells();
     this.stopBroadcast();
     this.model = modelOf(snapshot);
-    const cells = await this.createLiveCells(paneCount(this.model));
+    const cells = await this.createCells(paneCount(this.model));
     if (!cells) return;
     this.mountLoadedCells(container, cells);
     const connects = this.assignSnapshotDevices(snapshot);
@@ -455,28 +448,12 @@ export class Grid {
    * Cells
    * ---------------------------------------------------------------------- */
 
-  /** Creates `count` cells, or `null` when the grid is disposed meanwhile:
-   * those cells were never in `cells`, so `dispose()` missed them and they are
-   * disposed here instead. Likewise when a later cell fails to start. */
-  private async createLiveCells(count: number): Promise<Cell[] | null> {
-    const cells: Cell[] = [];
-    try {
-      return await this.fillLiveCells(cells, count);
-    } catch (error) {
-      disposeAbandoned(cells);
-      throw error;
-    }
+  /** Builds and starts `count` cells; `null` when the grid is disposed meanwhile. */
+  private createCells(count: number): Promise<Cell[] | null> {
+    return createLiveCells(count, () => this.buildCell(), () => this.disposed);
   }
 
-  private async fillLiveCells(cells: Cell[], count: number): Promise<Cell[] | null> {
-    for (let i = 0; i < count; i++) {
-      cells.push(await this.createCell());
-      if (this.disposed) return disposeAbandoned(cells);
-    }
-    return cells;
-  }
-
-  private async createCell(): Promise<Cell> {
+  private buildCell(): Cell {
     const wrapper = document.createElement("div");
     wrapper.className = "grid-cell";
     const pane: TerminalPane = new TerminalPane(wrapper, {
@@ -491,7 +468,6 @@ export class Grid {
       isFocusedPane: () => this.focusRing.isFocused(wrapper),
     });
     this.focusRing.watch(wrapper);
-    await initOrDispose(pane);
     return { wrapper, pane };
   }
 
@@ -502,70 +478,13 @@ export class Grid {
   /** Lays the grid out to the current model (see `layoutGrid`). */
   private applyLayout(): void {
     if (!this.container) return;
-    layoutGrid(this.container, this.model, (e, axis, boundary) => this.startDrag(e, axis, boundary));
-  }
-
-  /* -------------------------------------------------------------------------
-   * Splitter drag
-   * ---------------------------------------------------------------------- */
-
-  private startDrag(e: MouseEvent, axis: DragAxis, boundary: number): void {
-    e.preventDefault();
-    this.drag = { axis, boundary };
-    this.dragPointer = { x: e.clientX, y: e.clientY };
-    document.body.classList.add(
-      axis === "col" ? "grid-dragging-col" : "grid-dragging-row",
+    layoutGrid(this.container, this.model, (e, axis, boundary) =>
+      this.splitterDragger.start(e, axis, boundary),
     );
-    // Defer PTY resizes to drag end: panes still re-fit visually every frame.
-    for (const cell of this.cells) cell.pane.setResizeThrottled(true);
-    window.addEventListener("mousemove", this.onDragMove);
-    window.addEventListener("mouseup", this.onDragEnd);
   }
-
-  private onDragMove = (e: MouseEvent): void => {
-    if (!this.drag) return;
-    this.dragPointer = { x: e.clientX, y: e.clientY };
-    if (this.dragRaf === 0) {
-      this.dragRaf = requestAnimationFrame(this.applyDrag);
-    }
-  };
-
-  private applyDrag = (): void => {
-    this.dragRaf = 0;
-    const { drag, container } = this;
-    if (!drag || !container) return;
-    this.model = draggedModel(this.model, drag, this.dragPointer, container.getBoundingClientRect());
-    this.applyLayout();
-    // Re-fit visually (once per frame); resize_pty is held until drag end.
-    this.fitPanes();
-  };
 
   private fitPanes(): void {
     for (const cell of this.cells) cell.pane.fit();
-  }
-
-  private onDragEnd = (): void => {
-    window.removeEventListener("mousemove", this.onDragMove);
-    window.removeEventListener("mouseup", this.onDragEnd);
-    this.cancelDragFrame();
-    this.endDragChrome();
-    for (const cell of this.cells) cell.pane.setResizeThrottled(false);
-    // Push the final size to every live session's PTY exactly once.
-    for (const cell of this.cells) cell.pane.syncSize();
-    // Splitter sizes are part of the saved-state → may now differ from profile.
-    this.emitChange();
-  };
-
-  /** Ends a drag's app-wide state: the body's dragging cursor class. */
-  private endDragChrome(): void {
-    document.body.classList.remove("grid-dragging-col", "grid-dragging-row");
-    this.drag = null;
-  }
-
-  private cancelDragFrame(): void {
-    if (this.dragRaf === 0) return;
-    cancelAnimationFrame(this.dragRaf);
-    this.dragRaf = 0;
   }
 
   /**
@@ -580,47 +499,7 @@ export class Grid {
    */
   dispose(): void {
     this.disposed = true;
-    window.removeEventListener("mousemove", this.onDragMove);
-    window.removeEventListener("mouseup", this.onDragEnd);
-    this.cancelDragFrame();
-    // Only a grid mid-drag owns the body's dragging class.
-    if (this.drag) this.endDragChrome();
+    this.splitterDragger.dispose();
     this.teardownAllCells();
-  }
-}
-
-/** A copy sharing no arrays with `snapshot`. */
-function copySnapshot(snapshot: WorkspaceSnapshot): WorkspaceSnapshot {
-  const { grid, panes } = snapshot;
-  return {
-    grid: { ...grid, rowSizes: [...grid.rowSizes], colSizes: [...grid.colSizes] },
-    panes: [...panes],
-  };
-}
-
-function modelOf(snapshot: WorkspaceSnapshot): GridModel {
-  const { grid } = snapshot;
-  return { rows: grid.rows, cols: grid.cols, rowSizes: [...grid.rowSizes], colSizes: [...grid.colSizes] };
-}
-
-function destroyCell(cell: Cell): void {
-  cell.pane.dispose();
-  cell.wrapper.remove();
-}
-
-/** Disposes cells the grid never adopted; always `null`. */
-function disposeAbandoned(cells: Cell[]): null {
-  for (const cell of cells) cell.pane.dispose();
-  return null;
-}
-
-/** A pane that failed to start is never adopted, so nothing else would end
- * its catalog subscription. */
-async function initOrDispose(pane: TerminalPane): Promise<void> {
-  try {
-    await pane.init();
-  } catch (error) {
-    pane.dispose();
-    throw error;
   }
 }

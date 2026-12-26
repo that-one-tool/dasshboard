@@ -21,11 +21,12 @@
 
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { onSftpEditChanged, onSftpProgress, type AppError, type SftpPanelState } from "../ipc";
-import type { DeviceCatalog, DeviceChange } from "../devices/deviceCatalog";
+import type { DeviceCatalog } from "../devices/deviceCatalog";
 import { SettingsNotice } from "../ui/settingsNotice";
 import { t } from "../i18n";
 import { joinRemote } from "./sftpFormat";
 import { BulkActions } from "./panel/bulkActions";
+import { DeviceChanges } from "./panel/deviceChanges";
 import { DevicePicker } from "./panel/devicePicker";
 import { DirectoryBrowser } from "./panel/directoryBrowser";
 import { DirHistory } from "./panel/dirHistory";
@@ -34,12 +35,13 @@ import { EntryOperations } from "./panel/entryOperations";
 import type { EntryRowActions } from "./panel/entryRow";
 import { IdleDisconnect } from "./panel/idleDisconnect";
 import { MoveClipboard } from "./panel/moveClipboard";
+import { createPanelActions } from "./panel/panelActions";
 import { PanelBookmarks } from "./panel/panelBookmarks";
 import { PanelConnection } from "./panel/panelConnection";
 import { PanelEdits } from "./panel/panelEdits";
 import { PanelControls } from "./panel/panelControls";
 import { buildPanelElements, type PanelElements } from "./panel/panelElements";
-import { withPath, withSortKey, withTransferId, wireActionClicks, wireControlEvents } from "./panel/panelEvents";
+import { wireActionClicks, wireControlEvents } from "./panel/panelEvents";
 import { PanelFeedback } from "./panel/panelFeedback";
 import { PanelSession } from "./panel/panelSession";
 import { PanelShell } from "./panel/panelShell";
@@ -186,7 +188,7 @@ export class SftpPanel {
     syncPicker: () => this.picker.sync(),
     clearIdle: () => this.idle.clear(),
     persist: () => this.persist(),
-    onSettled: () => this.settleNotice(),
+    onSettled: () => this.deviceChanges.settle(),
   });
   private readonly idle: IdleDisconnect = new IdleDisconnect({
     session: this.session,
@@ -204,33 +206,27 @@ export class SftpPanel {
   private unsubscribeDevices: (() => void) | null = null;
   private outdated = false; // markup in the previous language
 
-  private readonly clickActions = new Map<string, (target: Element) => void>([
-    ["hide", () => void this.hide()],
-    ["collapse", () => this.setCollapsed(true)],
-    ["expand", () => this.setCollapsed(false)],
-    ["conn-toggle", () => this.connection.toggle()],
-    ["copy-path", () => void this.browser.copyPath()],
-    ["back", () => this.whenIdle(() => this.browser.goBack())],
-    ["forward", () => this.whenIdle(() => this.browser.goForward())],
-    ["up", () => this.whenIdle(() => this.browser.goUp())],
-    ["refresh", () => this.whenIdle(() => this.browser.reload())],
-    ["upload", () => this.whenIdle(() => this.transfers.upload())],
-    ["upload-dir", () => this.whenIdle(() => this.transfers.uploadFolder())],
-    ["mkdir", () => this.whenIdle(() => this.operations.mkdir())],
-    ["sort", (target) => withSortKey(target, (key) => this.browser.setSort(key))],
-    ["bookmark-toggle", () => this.whenIdle(() => this.bookmarks.toggle())],
-    ["bookmark-go", (target) => withPath(target, (path) => this.whenIdle(() => this.browser.goTo(path)))],
-    ["bookmark-del", (target) => withPath(target, (path) => void this.bookmarks.remove(path))],
-    ["tx-cancel", (target) => withTransferId(target, (id) => this.queue.cancel(id))],
-    ["tx-dismiss", (target) => withTransferId(target, (id) => this.queue.dismiss(id))],
-    ["tx-clear", () => this.queue.clearFinished()],
-    ["select-all", () => this.list.toggleAll()],
-    ["bulk-download", () => this.whenIdle(() => this.bulk.download())],
-    ["bulk-cut", () => this.bulk.cut()],
-    ["bulk-paste", () => this.whenIdle(() => this.bulk.paste())],
-    ["bulk-delete", () => this.whenIdle(() => this.bulk.delete())],
-    ["bulk-clear", () => this.list.clearSelection()],
-  ]);
+  private readonly deviceChanges: DeviceChanges = new DeviceChanges({
+    session: this.session,
+    notice: this.settingsNotice,
+    isListed: (deviceId) => this.isListed(deviceId),
+    setDevices: (devices) => this.picker.setDevices(devices),
+    disconnect: () => this.connection.disconnect(),
+    endUnlistedEdits: () => this.edits.endUnlisted(),
+  });
+  private readonly clickActions = createPanelActions({
+    whenIdle: (action) => this.whenIdle(action),
+    hide: () => this.hide(),
+    setCollapsed: (collapsed) => this.setCollapsed(collapsed),
+    connection: this.connection,
+    browser: this.browser,
+    transfers: this.transfers,
+    operations: this.operations,
+    bookmarks: this.bookmarks,
+    queue: this.queue,
+    list: this.list,
+    bulk: this.bulk,
+  });
 
   constructor(private readonly options: SftpPanelOptions) {
     if (this.root) this.listen(this.root);
@@ -241,7 +237,7 @@ export class SftpPanel {
     this.build(this.root);
     this.picker.setDevices(this.options.catalog.list());
     this.unsubscribeDevices ??= this.options.catalog.subscribe(
-      (change) => void this.feedback.attempt(() => this.applyDevices(change)),
+      (change) => void this.feedback.attempt(() => this.deviceChanges.apply(change)),
     );
     this.applyInitialState();
   }
@@ -389,41 +385,8 @@ export class SftpPanel {
     this.notifyLayout();
   }
 
-  private async applyDevices(change: DeviceChange): Promise<void> {
-    this.picker.setDevices(change.devices);
-    if (this.isActiveGone()) await this.connection.disconnect();
-    else this.offerReconnect(change);
-    await this.edits.endUnlisted();
-  }
-
-  private isActiveGone(): boolean {
-    const deviceId = this.session.activeDeviceId;
-    return deviceId !== null && !this.isListed(deviceId);
-  }
-
   private isListed(deviceId: string): boolean {
     return this.options.catalog.get(deviceId) !== undefined;
-  }
-
-  private offerReconnect({ changedIds }: DeviceChange): void {
-    const deviceId = this.liveDeviceId();
-    if (deviceId && changedIds.includes(deviceId)) this.showSettingsChanged(deviceId);
-  }
-
-  /** The device connected, or being connected to. */
-  private liveDeviceId(): string | null {
-    return this.session.activeDeviceId ?? this.session.connectingDeviceId;
-  }
-
-  /** The settings apply on the next connect: offer one, once the current one
-   * has settled (Reconnect is blocked until then, like the connect toggle). */
-  private showSettingsChanged(deviceId: string): void {
-    if (this.session.connecting) this.settingsNotice.markPending(deviceId);
-    else this.settingsNotice.show(deviceId);
-  }
-
-  private settleNotice(): void {
-    if (this.session.isConnected()) this.settingsNotice.showPending();
   }
 
   /** Run `action` unless a connect/list/transfer is in flight. */

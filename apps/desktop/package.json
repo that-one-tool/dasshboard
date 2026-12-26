@@ -4,7 +4,7 @@
 		"name": "That one tool"
 	},
 	"private": true,
-	"version": "1.41.1",
+	"version": "1.41.2",
 	"type": "module",
 	"engines": {
 		"node": ">=24"
@@ -17,7 +17,7 @@
 		"test": "vitest run",
 		"coverage": "vitest run --coverage",
 		"lint": "eslint .",
-		"check": "tsc --noEmit && eslint . && vitest run --coverage && cd src-tauri && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings"
+		"check": "node scripts/check-file-sizes.mjs && tsc --noEmit && eslint . && vitest run --coverage && cd src-tauri && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings"
 	},
 	"dependencies": {
 		"@tauri-apps/api": "2.12.4",

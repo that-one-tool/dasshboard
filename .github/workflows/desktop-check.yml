@@ -1,6 +1,6 @@
 name: check
 
-# Reusable check gate: TypeScript typecheck, ESLint, the Vitest suite with its
+# Reusable check gate: source file sizes, TypeScript typecheck, ESLint, the Vitest suite with its
 # coverage floor, cargo fmt --check,
 # cargo test (with a job-summary report), and clippy (-D warnings). Mirrors
 # `npm run check` (still the local gate), split into steps so each suite reports
@@ -128,6 +128,9 @@ jobs:
             # reports its own pass/fail status in the UI and so the Rust test
             # results can be summarized in the job summary alongside Vitest's
             # auto-generated card. Order matches `npm run check`.
+            - name: file sizes
+              run: node scripts/check-file-sizes.mjs
+
             - name: typecheck (tsc)
               run: npx tsc --noEmit
 

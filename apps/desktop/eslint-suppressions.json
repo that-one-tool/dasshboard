@@ -65,10 +65,7 @@
   },
   "src/profiles/profileManager.ts": {
     "complexity": {
-      "count": 8
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 6
     }
   },
   "src/profiles/workspace.ts": {
@@ -86,10 +83,7 @@
   },
   "src/settings/settingsController.ts": {
     "complexity": {
-      "count": 7
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 2
     }
   },
   "src/sftp/editList.ts": {

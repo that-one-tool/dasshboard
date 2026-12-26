@@ -27,8 +27,10 @@ go in `*.mocks.testing.ts`, which therefore never imports the code under test.
 
 ## Modules
 
-- `grid.ts`, `gridModel.ts` — the pane grid. DOM parts in `grid/`: toolbar,
-  splitters, `paneFocus` (the focused pane).
+- `grid.ts`, `gridModel.ts` — the pane grid. Its parts in `grid/`: toolbar,
+  splitters, `splitterDragger` (one splitter drag), `gridCells` (starting and
+  tearing down cells), `gridSnapshot` (workspace snapshots), `paneFocus` (the
+  focused pane).
 - `terminal/` — terminal pane. `pane.ts` only renders and wires; its parts
   live in `pane/`: overlay, paste, host-key and auth-prompt dialogs, search
   bar, links, status chip, terminal view, output file, output recording. A pane
@@ -51,13 +53,18 @@ go in `*.mocks.testing.ts`, which therefore never imports the code under test.
   (`ipcDevicesPort`; tests use `FakeDevicesPort`). A late answer checks
   `DeviceDialog.opening` before it touches the dialog.
 - `tunnels/` — Tunnels sidebar card. `tunnelSupervisor` (DOM-free) runs
-  start/stop, status, edits and reconnect, and emits "changed";
+  start/stop, status, edits and reconnect, and emits "changed", with its parts
+  `tunnelCalls` (backend calls queued per device, undone on failure),
+  `tunnelLauncher` (opens a tunnel, handles the answer) and `deviceEdits`
+  (what a new device list does to running tunnels);
   `tunnelsPanel` renders cards on it, passes clicks, and keeps each tunnel's
   latency (from its own events, updated in place, no redraw). Backend behind
   `tunnelsPort` (`ipcTunnelsPort`; tests use `FakeTunnelsPort` from
   `fakeTunnelsPort.testing.ts`).
 - `sftp/` — Files panel (browser, transfer queue, bookmarks, edit in place).
-  `sftpPanel` only wires its parts in `sftp/panel/`. Open edits
+  `sftpPanel` only wires its parts in `sftp/panel/` (`deviceChanges`: what a
+  new device list means for the connection; `panelActions`: what each
+  `data-action` control does). Open edits
   (`panel/panelEdits`) survive a lost link and upload after a reconnect (the
   backend reports a conflict when the device now points elsewhere);
   `sftp/recoveredEdits` tells at launch which ones were kept at quit.
@@ -68,11 +75,16 @@ go in `*.mocks.testing.ts`, which therefore never imports the code under test.
   (inside that class, `holdBusy`), never a bare `setBusy`; only
   `panelConnection` sets busy itself.
 - `tabs/` — each tab keeps its `Grid` and sessions alive. `tabStrip`,
-  `tabRename`: strip buttons and inline rename.
-- `profiles/` — saved workspaces.
+  `tabRename`: strip buttons and inline rename. `tabManager`'s parts: `tabList`
+  (tab order, shown tab, profile links; no DOM), `tabElements` (strip and
+  panels), `tabKeys` (keyboard shortcuts), `workspaceSaver` (debounced save of
+  the tab set).
+- `profiles/` — saved workspaces. `profileList` renders the sidebar list;
+  `profileFiles` exports and imports profiles.
 - `commandLibrary/` — Commands card and editor. A command goes to the focused
   pane, or to all connected panes during broadcast.
-- `settings/` — settings dialog, theme toggle, known-hosts dialog,
+- `settings/` — settings dialog (`settingsDialog`: its behaviour;
+  `settingsDialogTemplate`: its markup), theme toggle, known-hosts dialog,
   `logsDialog` (header button; `logsPanel` lists the backend's diagnostic log).
 - `tray/` — sends translated tray labels to the backend.
 - `updates/` — update check and install, About dialog badge.

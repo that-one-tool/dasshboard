@@ -109,7 +109,7 @@ export const app = {
 	"settingsNotice.text": "Settings changed — reconnect to apply",
 	"settingsNotice.reconnect": "Reconnect",
 
-	/* -- settings dialog (settings/settingsController.ts) ------------------- */
+	/* -- settings dialog (settings/settingsDialogTemplate.ts) --------------- */
 	"settings.title": "Settings",
 	"settings.tab.general": "General",
 	"settings.tab.connections": "Connections",

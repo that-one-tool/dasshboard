@@ -255,7 +255,7 @@ describe("Grid splitter drag DOM churn", () => {
   }
 
   function dragInternals(grid: Grid): DragInternals {
-    return grid as unknown as DragInternals;
+    return (grid as unknown as { splitterDragger: DragInternals }).splitterDragger;
   }
 
   // `applyDrag` (the rAF drag callback) used to call `applyLayout()`,

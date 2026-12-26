@@ -19,21 +19,18 @@
  * Stop cancels it.
  *
  * The rules live in `tunnelForwards`; the bookkeeping in `tunnelRegistry` /
- * `tunnelRunMemory` / `deviceCallQueue`; the backend behind `TunnelsPort`;
- * the devices come from the window's `DeviceCatalog`. It keeps its own last
- * list to diff each new one: an edit's restart/re-bind needs the device
- * before and after.
+ * `tunnelRunMemory`; the queued backend calls, behind `TunnelsPort`, in
+ * `tunnelCalls`; opening a tunnel in `tunnelLauncher`; what a new device list
+ * does in `deviceEdits`. The devices come from the window's `DeviceCatalog`.
+ * It keeps its own last list to diff each new one: an edit's restart/re-bind
+ * needs the device before and after.
  */
 
 import type { AppError, Device, ErrorCode, ForwardStatus, SshDevice, TunnelInfo, TunnelStatus, TunnelStatusEvent } from "../ipc";
 import { t } from "../i18n";
-import { errorCodeOf } from "../terminal/reconnect";
 import { TunnelReconnects } from "./tunnelReconnect";
 import {
   forwardIdsToRun,
-  isTunnelConnectionChanged,
-  isForwardEdited,
-  isJumpHostLost,
   listeningForwardCount,
   runChoiceOf,
   runningInOrder,
@@ -43,7 +40,9 @@ import {
 } from "./tunnelForwards";
 import { TunnelRegistry } from "./tunnelRegistry";
 import { TunnelRunMemory } from "./tunnelRunMemory";
-import { DeviceCallQueue } from "./deviceCallQueue";
+import { TunnelCalls, type TunnelContext } from "./tunnelCalls";
+import { TunnelLauncher } from "./tunnelLauncher";
+import { DeviceEdits } from "./deviceEdits";
 import type { TunnelsPort } from "./tunnelsPort";
 import type { DeviceCatalog } from "../devices/deviceCatalog";
 
@@ -55,15 +54,13 @@ export interface TunnelSupervisorOptions {
   onPersist?: () => void;
 }
 
-/** Who asked for a tunnel start: launch or a restart, a user click
- * (remembered once accepted), or an auto-reconnect. */
-type StartMode = "auto" | "manual" | "reconnect";
-
 export class TunnelSupervisor {
   private devices: Device[] = [];
   private readonly registry = new TunnelRegistry();
   private readonly memory: TunnelRunMemory;
-  private readonly calls = new DeviceCallQueue();
+  private readonly calls: TunnelCalls;
+  private readonly launcher: TunnelLauncher;
+  private readonly edits: DeviceEdits;
   private readonly reconnects = new TunnelReconnects((deviceId) => this.notifyAfter(() => this.reconnect(deviceId)));
   private readonly listeners = new Set<() => void>();
   private unlisten: (() => void) | null = null;
@@ -76,6 +73,24 @@ export class TunnelSupervisor {
     private readonly options: TunnelSupervisorOptions = {},
   ) {
     this.memory = new TunnelRunMemory(options.initialState, () => this.options.onPersist?.());
+    const context = this.createContext();
+    this.calls = new TunnelCalls(context);
+    this.launcher = new TunnelLauncher(context, this.calls, this.memory, {
+      cancel: (deviceId) => this.cancelReconnect(deviceId),
+      wait: (deviceId, tunnelId, code) => this.waitToReconnect(deviceId, tunnelId, code),
+    });
+    this.edits = new DeviceEdits(context, this.calls, (deviceId) => this.stopRunning(deviceId));
+  }
+
+  private createContext(): TunnelContext {
+    return {
+      port: this.port,
+      registry: this.registry,
+      findDevice: (deviceId) => this.tunnelable(deviceId),
+      rememberRunning: (deviceId, running) => this.rememberRunning(deviceId, running),
+      notifyAfter: (action) => this.notifyAfter(action),
+      reportError: (err) => this.reportError(err),
+    };
   }
 
   /** `listener` runs after every change of a device list or tunnel state:
@@ -150,7 +165,7 @@ export class TunnelSupervisor {
   private async autoStart(device: SshDevice): Promise<void> {
     const ids = forwardIdsToRun(device, this.memory.choiceFor(device.id));
     if (ids.length > 0 && !this.registry.findState(device.id)) {
-      await this.notifyAfter(() => this.startTunnelWith(device.id, ids, "auto"));
+      await this.notifyAfter(() => this.launcher.start(device.id, ids, "auto"));
     }
   }
 
@@ -196,91 +211,7 @@ export class TunnelSupervisor {
     const previous = this.devices;
     this.devices = devices;
     this.memory.markLoaded();
-    this.stopOrphans();
-    this.releaseDeletedForwards();
-    this.applyEdits(previous);
-  }
-
-  /** Stop every running tunnel whose device was deleted or no longer has
-   * forwards — its row is gone, so nothing else could ever stop it. */
-  private stopOrphans(): void {
-    for (const [deviceId, state] of this.registry.entries()) {
-      if (!this.tunnelable(deviceId)) void this.requestStop(deviceId, state.tunnelId);
-    }
-  }
-
-  /** Release running forwards deleted from their (still tunnelable) device —
-   * their rows are gone, so nothing else could ever stop them. */
-  private releaseDeletedForwards(): void {
-    for (const [deviceId, state] of this.registry.entries()) {
-      const device = this.tunnelable(deviceId);
-      if (device) this.releaseMissing(device, state);
-    }
-  }
-
-  private releaseMissing(device: SshDevice, state: DeviceTunnelState): void {
-    const existing = new Set(device.forwards.map((forward) => forward.id));
-    const missing = [...state.requested].filter((id) => !existing.has(id));
-    for (const id of missing) {
-      state.requested.delete(id);
-      if (!this.registry.isDeferred(state.tunnelId)) void this.sendStopForward(device.id, state, id);
-    }
-  }
-
-  /** Restart tunnels whose device's connection settings were edited, and
-   * re-bind running forwards that were edited. */
-  private applyEdits(previous: Device[]): void {
-    for (const [deviceId, state] of this.registry.entries()) this.applyEditTo(previous, deviceId, state);
-  }
-
-  private applyEditTo(previous: Device[], deviceId: string, state: DeviceTunnelState): void {
-    const before = tunnelableDevices(previous).find((device) => device.id === deviceId);
-    const after = this.tunnelable(deviceId);
-    if (before && after) this.applyEdit(before, after, state);
-  }
-
-  private applyEdit(before: SshDevice, after: SshDevice, state: DeviceTunnelState): void {
-    if (state.requested.size === 0) return;
-    if (isJumpHostLost(before, after)) {
-      this.stopForLostJumpHost(after);
-      return;
-    }
-    this.applyConnectionEdit(before, after, state);
-  }
-
-  private applyConnectionEdit(before: SshDevice, after: SshDevice, state: DeviceTunnelState): void {
-    if (isTunnelConnectionChanged(before, after)) {
-      this.restart(after.id, state);
-      return;
-    }
-    this.rebindEdited(before, after, state);
-  }
-
-  private rebindEdited(before: SshDevice, after: SshDevice, state: DeviceTunnelState): void {
-    for (const id of state.requested) {
-      if (isForwardEdited(before, after, id)) this.bindForward(after.id, state, id);
-    }
-  }
-
-  /** Restarting would now reach the target directly, so stop the tunnel
-   * instead and say why. */
-  private stopForLostJumpHost(device: SshDevice): void {
-    this.stopRunning(device.id);
-    this.options.onError?.({
-      code: "Validation",
-      message: t("tunnels.error.jumpRemoved", { name: device.name }),
-    });
-  }
-
-  /** Stop the tunnel now; `onEnded` starts its replacement once it is gone. A
-   * dropped tunnel waiting to reconnect needs nothing: it reopens with the new
-   * settings. */
-  private restart(deviceId: string, state: DeviceTunnelState): void {
-    if (this.registry.isWaiting(state.tunnelId)) return;
-    this.registry.markRestarting(state.tunnelId);
-    state.status = "connecting";
-    state.forwards = [];
-    void this.requestStop(deviceId, state.tunnelId);
+    this.edits.apply(previous);
   }
 
   private tunnelable(deviceId: string): SshDevice | undefined {
@@ -306,7 +237,7 @@ export class TunnelSupervisor {
     const restartWith = this.takeRestart(deviceId, event.tunnelId);
     if (restartWith.length > 0) {
       this.endTunnel(deviceId, event);
-      void this.startTunnelWith(deviceId, restartWith, "auto");
+      void this.launcher.start(deviceId, restartWith, "auto");
       return;
     }
     if (!this.waitToReconnect(deviceId, event.tunnelId, event.code)) this.endTunnel(deviceId, event);
@@ -385,7 +316,7 @@ export class TunnelSupervisor {
 
   private reopen(deviceId: string, requested: Set<string>): void {
     const ids = this.wantedForwards(deviceId, requested);
-    if (ids.length > 0) void this.startTunnelWith(deviceId, ids, "reconnect");
+    if (ids.length > 0) void this.launcher.start(deviceId, ids, "reconnect");
     else this.reconnects.reset(deviceId);
   }
 
@@ -409,7 +340,7 @@ export class TunnelSupervisor {
   /** Start all of the device's forwards on a new tunnel. */
   startDevice(device: SshDevice): void {
     const forwardIds = device.forwards.map((forward) => forward.id);
-    this.notifyAfter(() => void this.startTunnelWith(device.id, forwardIds, "manual"));
+    this.notifyAfter(() => void this.launcher.start(device.id, forwardIds, "manual"));
   }
 
   /** Stop the device's tunnel with every forward. */
@@ -434,18 +365,18 @@ export class TunnelSupervisor {
     state.requested.clear();
     this.rememberRunning(deviceId, state.requested);
     this.cancelReconnect(deviceId);
-    void this.requestStop(deviceId, state.tunnelId, previous);
+    void this.calls.stopTunnel(deviceId, state.tunnelId, previous);
   }
 
   private startOneForward(deviceId: string, forwardId: string): void {
     const state = this.registry.findActiveState(deviceId);
     if (!state) {
-      void this.startTunnelWith(deviceId, [forwardId], "manual");
+      void this.launcher.start(deviceId, [forwardId], "manual");
       return;
     }
     state.requested.add(forwardId);
     this.rememberRunning(deviceId, state.requested);
-    this.bindForward(deviceId, state, forwardId);
+    this.calls.bindForward(deviceId, state, forwardId);
   }
 
   private stopOneForward(deviceId: string, forwardId: string): void {
@@ -453,170 +384,13 @@ export class TunnelSupervisor {
     if (!state) return;
     state.requested.delete(forwardId);
     this.rememberRunning(deviceId, state.requested);
-    if (!this.registry.isDeferred(state.tunnelId)) void this.sendStopForward(deviceId, state, forwardId);
+    if (!this.registry.isDeferred(state.tunnelId)) void this.calls.stopForward(deviceId, state, forwardId);
   }
 
   /** Remember `running` as the device's forwards to keep running. */
   private rememberRunning(deviceId: string, running: Set<string>): void {
     const device = this.tunnelable(deviceId);
     if (device) this.memory.remember(deviceId, runChoiceOf(device, running));
-  }
-
-  /** (Re-)bind a forward on a running tunnel — unless its changes wait. */
-  private bindForward(deviceId: string, state: DeviceTunnelState, forwardId: string): void {
-    // A stale "bound" from an earlier binding must not paint it green early.
-    state.forwards = state.forwards.filter((forward) => forward.forwardId !== forwardId);
-    if (!this.registry.isDeferred(state.tunnelId)) {
-      void this.sendStartForward(deviceId, state.tunnelId, forwardId);
-    }
-  }
-
-  /* ----- backend calls ---------------------------------------------------- */
-
-  /** Stop a tunnel. Should the request fail, the forwards in `restore` are
-   * shown running again — the tunnel still is. */
-  private requestStop(deviceId: string, tunnelId: string, restore: Iterable<string> = []): Promise<void> {
-    return this.enqueueCall(
-      deviceId,
-      () => this.port.stopTunnel(tunnelId),
-      () => this.restoreRequested(deviceId, tunnelId, restore),
-    );
-  }
-
-  /** Queue a backend call; should it fail, `undo` its optimistic change and
-   * report why. */
-  private enqueueCall(deviceId: string, call: () => Promise<void>, undo: () => void): Promise<void> {
-    return this.calls.enqueue(deviceId, () =>
-      call().catch((err: unknown) => this.notifyAfter(() => this.undoFailed(undo, err))),
-    );
-  }
-
-  private undoFailed(undo: () => void, err: unknown): void {
-    undo();
-    this.reportError(err);
-  }
-
-  /** Mark forwards running again after a stop request failed. */
-  private restoreRequested(deviceId: string, tunnelId: string, ids: Iterable<string>): void {
-    const state = this.registry.findCurrentState(deviceId, tunnelId);
-    if (!state) return;
-    for (const id of ids) state.requested.add(id);
-    this.rememberRunning(deviceId, state.requested);
-  }
-
-  private sendStartForward(deviceId: string, tunnelId: string, forwardId: string): Promise<void> {
-    return this.enqueueCall(
-      deviceId,
-      () => this.port.startTunnelForward(tunnelId, forwardId),
-      () => this.dropRequested(deviceId, tunnelId, forwardId),
-    );
-  }
-
-  /** Un-ask a forward the backend refused to bind (it shows stopped again). */
-  private dropRequested(deviceId: string, tunnelId: string, forwardId: string): void {
-    const state = this.registry.findCurrentState(deviceId, tunnelId);
-    if (!state) return;
-    state.requested.delete(forwardId);
-    this.rememberRunning(deviceId, state.requested);
-  }
-
-  private sendStopForward(deviceId: string, state: DeviceTunnelState, forwardId: string): Promise<void> {
-    if (state.requested.size === 0) {
-      return this.requestStop(deviceId, state.tunnelId, [forwardId]);
-    }
-    return this.enqueueCall(
-      deviceId,
-      () => this.port.stopTunnelForward(state.tunnelId, forwardId),
-      () => this.restoreRequested(deviceId, state.tunnelId, [forwardId]),
-    );
-  }
-
-  /* ----- tunnel start ----------------------------------------------------- */
-
-  /**
-   * Open a device's tunnel carrying `forwardIds`. A start the backend rejects
-   * outright is a configuration problem (not a flaky network), so it is
-   * remembered as stopped rather than retried — and failing — on every launch;
-   * only an automatic reconnect retries one that may pass (e.g. a keychain not
-   * unlocked yet).
-   */
-  private async startTunnelWith(deviceId: string, forwardIds: string[], mode: StartMode): Promise<void> {
-    if (mode === "manual") this.cancelReconnect(deviceId);
-    const tunnelId = this.port.newTunnelId();
-    this.trackStarting(deviceId, tunnelId, forwardIds);
-    try {
-      await this.port.startTunnel(deviceId, tunnelId, forwardIds);
-    } catch (err) {
-      this.notifyAfter(() => this.onStartRejected(deviceId, tunnelId, err, mode === "reconnect"));
-      return;
-    }
-    this.notifyAfter(() => this.afterStarted(deviceId, tunnelId, forwardIds, mode === "manual"));
-  }
-
-  /** Optimistically mark connecting so the row reflects the click immediately. */
-  private trackStarting(deviceId: string, tunnelId: string, forwardIds: string[]): void {
-    this.registry.track(deviceId, {
-      tunnelId,
-      status: "connecting",
-      requested: new Set(forwardIds),
-      forwards: [],
-    });
-    this.registry.markStarting(tunnelId);
-  }
-
-  /** The backend refused the tunnel: retry a reconnect that may yet pass,
-   * else give up and say why. */
-  private onStartRejected(deviceId: string, tunnelId: string, err: unknown, reconnecting: boolean): void {
-    this.registry.clearStarting(tunnelId);
-    if (reconnecting && this.waitToReconnect(deviceId, tunnelId, errorCodeOf(err))) return;
-    this.dropRejectedStart(deviceId, tunnelId, reconnecting);
-    this.reportError(err);
-  }
-
-  private dropRejectedStart(deviceId: string, tunnelId: string, reconnecting: boolean): void {
-    const current = this.registry.findCurrentState(deviceId, tunnelId);
-    this.registry.forget(deviceId, tunnelId);
-    // A replaced start or reconnect: no Stop.
-    if (current && !reconnecting) this.memory.remember(deviceId, false);
-  }
-
-  /** The backend has the tunnel now. If the row has moved on (stopped and
-   * started again, or the tunnel already ended), make sure it is gone — it
-   * would hold ports nothing shows. Otherwise remember a manual start and apply
-   * the changes made meanwhile. */
-  private afterStarted(deviceId: string, tunnelId: string, startedWith: string[], manual: boolean): void {
-    this.registry.clearStarting(tunnelId);
-    const state = this.registry.findCurrentState(deviceId, tunnelId);
-    if (!state) {
-      void this.requestStop(deviceId, tunnelId);
-      return;
-    }
-    if (manual) this.rememberRunning(deviceId, state.requested);
-    this.reconcile(deviceId, state, startedWith);
-  }
-
-  private reconcile(deviceId: string, state: DeviceTunnelState, startedWith: string[]): void {
-    if (this.shouldEnd(deviceId, state)) {
-      void this.requestStop(deviceId, state.tunnelId);
-      return;
-    }
-    this.sendMissingStarts(deviceId, state, startedWith);
-    this.sendUnwantedStops(deviceId, state, startedWith);
-  }
-
-  /** Stopped while starting, device deleted, or due for a restart. */
-  private shouldEnd(deviceId: string, state: DeviceTunnelState): boolean {
-    return state.requested.size === 0 || !this.tunnelable(deviceId) || this.registry.isRestarting(state.tunnelId);
-  }
-
-  private sendMissingStarts(deviceId: string, state: DeviceTunnelState, startedWith: string[]): void {
-    const missing = [...state.requested].filter((id) => !startedWith.includes(id));
-    for (const id of missing) void this.sendStartForward(deviceId, state.tunnelId, id);
-  }
-
-  private sendUnwantedStops(deviceId: string, state: DeviceTunnelState, startedWith: string[]): void {
-    const unwanted = startedWith.filter((id) => !state.requested.has(id));
-    for (const id of unwanted) void this.sendStopForward(deviceId, state, id);
   }
 
   /* ----- plumbing --------------------------------------------------------- */

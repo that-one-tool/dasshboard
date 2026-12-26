@@ -13,8 +13,6 @@ import {
   listProfiles,
   saveProfile,
   setDefaultProfile,
-  exportProfiles,
-  importProfiles,
   type Profile,
   type ProfileList,
   type ProfileTab,
@@ -29,19 +27,9 @@ import {
   type TabSnapshot,
 } from "./workspace";
 import { confirm, prompt } from "../ui/confirm";
-import { pickJsonSavePath, pickJsonOpenPath } from "../ui/fileDialog";
-import {
-  pencilIcon,
-  trashIcon,
-  starIcon,
-  starFillIcon,
-  plusIcon,
-  saveIcon,
-  saveAsIcon,
-  exportIcon,
-  importIcon,
-} from "../ui/icons";
-import { t, tp } from "../i18n";
+import { exportAllProfiles, importAllProfiles } from "./profileFiles";
+import { renderProfileList, showProfileDirty, type ProfileListActions } from "./profileList";
+import { t } from "../i18n";
 import { getErrorMessage } from "../ui/errorMessage";
 
 /**
@@ -245,14 +233,7 @@ export class ProfileManager {
   /** Recolors the loaded profile's status dot (green → gold when the active
    * tab's group is dirty) and refreshes the tab strip. */
   refreshDirty(): void {
-    const dirty = this.activeDirty();
-    const dot = this.listEl?.querySelector<HTMLElement>(
-      ".profile-item-loaded .profile-status-dot",
-    );
-    if (dot) {
-      dot.classList.toggle("dirty", dirty);
-      dot.title = dirty ? t("profiles.bar.dirty") : t("profiles.item.current");
-    }
+    if (this.listEl) showProfileDirty(this.listEl, this.activeDirty());
     this.ws.refreshTabStrip();
   }
 
@@ -288,95 +269,27 @@ export class ProfileManager {
   /* ---------------------------------------------------------------------- */
 
   private render(): void {
-    this.renderList();
+    if (!this.listEl) return;
+    const view = {
+      profiles: this.profiles,
+      defaultId: this.defaultProfileId,
+      loadedId: this.ws.activeLinkedProfileId(),
+    };
+    renderProfileList(this.listEl, view, this.listActions());
   }
 
-  private renderList(): void {
-    const list = this.listEl;
-    if (!list) return;
-    list.innerHTML = `
-      <div class="sidebar-section-title">
-        <span class="sidebar-section-title-text">${t("profiles.title")}</span>
-        <div class="profile-header-actions">
-          <button type="button" class="btn btn-icon profile-export-btn"
-            title="${t("profiles.export.title")}" aria-label="${t("common.export")}">${exportIcon}</button>
-          <button type="button" class="btn btn-icon profile-import-btn"
-            title="${t("profiles.import.title")}" aria-label="${t("common.import")}">${importIcon}</button>
-          <button type="button" class="btn btn-icon" data-action="save"
-            title="${t("profiles.bar.save")}" aria-label="${t("profiles.bar.save")}">${saveIcon}</button>
-          <button type="button" class="btn btn-icon" data-action="save-as"
-            title="${t("profiles.bar.saveAs")}" aria-label="${t("profiles.bar.saveAs")}">${saveAsIcon}</button>
-        </div>
-      </div>
-    `;
-    list
-      .querySelector<HTMLButtonElement>('[data-action="save"]')
-      ?.addEventListener("click", () => void this.exclusive(() => this.save()));
-    list
-      .querySelector<HTMLButtonElement>('[data-action="save-as"]')
-      ?.addEventListener("click", () => void this.exclusive(() => this.saveAs()));
-    list
-      .querySelector<HTMLButtonElement>(".profile-export-btn")
-      ?.addEventListener("click", () => void this.exportAll());
-    list
-      .querySelector<HTMLButtonElement>(".profile-import-btn")
-      ?.addEventListener("click", () => void this.importAll());
-
-    if (this.profiles.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "sidebar-empty";
-      empty.textContent = t("profiles.empty");
-      list.appendChild(empty);
-      return;
-    }
-
-    for (const profile of this.profiles) {
-      const item = document.createElement("div");
-      item.className = "profile-item";
-      const isDefault = profile.id === this.defaultProfileId;
-      const isLoaded = profile.id === this.ws.activeLinkedProfileId();
-      if (isLoaded) item.classList.add("profile-item-loaded");
-      item.innerHTML = `
-        <button type="button" class="profile-name" data-action="load"
-          title="${t("profiles.item.load")}">
-          <span class="profile-status-dot"${isLoaded ? "" : " hidden"}
-            title="${t("profiles.item.current")}" aria-hidden="true">&bull;</span>
-          <span class="profile-item-name"></span>
-        </button>
-        <div class="profile-item-actions">
-          <button type="button" class="btn btn-icon" data-action="open-tab"
-            title="${t("profiles.item.openInTab")}" aria-label="${t("profiles.item.openInTab")}">${plusIcon}</button>
-          <button type="button" class="btn btn-icon${isDefault ? " btn-star-active" : ""}"
-            data-action="default"
-            title="${isDefault ? t("profiles.item.unsetDefault") : t("profiles.item.setDefault")}"
-            aria-label="${isDefault ? t("profiles.item.unsetDefault") : t("profiles.item.setDefault")}"
-            aria-pressed="${isDefault}">${isDefault ? starFillIcon : starIcon}</button>
-          <button type="button" class="btn btn-icon" data-action="rename"
-            title="${t("profiles.item.rename")}" aria-label="${t("profiles.item.rename")}">${pencilIcon}</button>
-          <button type="button" class="btn btn-icon btn-danger" data-action="delete"
-            title="${t("profiles.item.delete")}" aria-label="${t("profiles.item.delete")}">${trashIcon}</button>
-        </div>
-      `;
-      const nameEl = item.querySelector<HTMLElement>(".profile-item-name");
-      if (nameEl) nameEl.textContent = profile.name;
-
-      item
-        .querySelector<HTMLButtonElement>('[data-action="load"]')
-        ?.addEventListener("click", () => void this.exclusive(() => this.load(profile)));
-      item
-        .querySelector<HTMLButtonElement>('[data-action="open-tab"]')
-        ?.addEventListener("click", () => void this.exclusive(() => this.openInNewTab(profile)));
-      item
-        .querySelector<HTMLButtonElement>('[data-action="default"]')
-        ?.addEventListener("click", () => void this.toggleDefault(profile, isDefault));
-      item
-        .querySelector<HTMLButtonElement>('[data-action="rename"]')
-        ?.addEventListener("click", () => void this.exclusive(() => this.rename(profile)));
-      item
-        .querySelector<HTMLButtonElement>('[data-action="delete"]')
-        ?.addEventListener("click", () => void this.remove(profile));
-      list.appendChild(item);
-    }
+  private listActions(): ProfileListActions {
+    return {
+      onSave: () => void this.exclusive(() => this.save()),
+      onSaveAs: () => void this.exclusive(() => this.saveAs()),
+      onExport: () => void exportAllProfiles(this.options),
+      onImport: () => void importAllProfiles(this.options, () => this.reload()),
+      onLoad: (profile) => void this.exclusive(() => this.load(profile)),
+      onOpenInTab: (profile) => void this.exclusive(() => this.openInNewTab(profile)),
+      onRename: (profile) => void this.exclusive(() => this.rename(profile)),
+      onDelete: (profile) => void this.remove(profile),
+      onToggleDefault: (profile, isDefault) => void this.toggleDefault(profile, isDefault),
+    };
   }
 
   /* ---------------------------------------------------------------------- */
@@ -543,37 +456,6 @@ export class ProfileManager {
   private async toggleDefault(profile: Profile, isDefault: boolean): Promise<void> {
     try {
       await setDefaultProfile(isDefault ? null : profile.id);
-      await this.reload();
-    } catch (err) {
-      this.options.onError(getErrorMessage(err));
-    }
-  }
-
-  /**
-   * Exports every profile to a user-chosen JSON file (the backend writes it,
-   * excluding the per-machine default). A cancelled save dialog is a no-op.
-   */
-  private async exportAll(): Promise<void> {
-    try {
-      const path = await pickJsonSavePath("dasshboard-profiles.json");
-      if (path === null) return; // user cancelled the picker
-      const count = await exportProfiles(path);
-      this.options.onSuccess(tp("profiles.exported", count));
-    } catch (err) {
-      this.options.onError(getErrorMessage(err));
-    }
-  }
-
-  /**
-   * Imports profiles from a user-chosen JSON file (upsert by id, backend-side),
-   * then reloads the list so the new entries appear. Cancel is a no-op.
-   */
-  private async importAll(): Promise<void> {
-    try {
-      const path = await pickJsonOpenPath();
-      if (path === null) return; // user cancelled the picker
-      const count = await importProfiles(path);
-      this.options.onSuccess(tp("profiles.imported", count));
       await this.reload();
     } catch (err) {
       this.options.onError(getErrorMessage(err));
