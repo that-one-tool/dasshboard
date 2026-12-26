@@ -79,6 +79,12 @@ pub(crate) struct TestServer {
     /// When set, a jump host opens an X11 channel back on each `direct-tcpip`
     /// and reports whether the client accepted it.
     pub(crate) jump_x11_probe: Option<mpsc::UnboundedSender<bool>>,
+    /// When set, a jump host is slow to close a finished `direct-tcpip` channel
+    /// and reports whether the client was still connected by then.
+    pub(crate) jump_close_probe: Option<mpsc::UnboundedSender<bool>>,
+    /// When set, a jump host never closes a `direct-tcpip` channel, and is told
+    /// when the client's connection ended.
+    pub(crate) jump_keeps_channel: Option<mpsc::UnboundedSender<()>>,
     /// A jump host that stops reading once it forwarded this many bytes.
     pub(crate) stall_jump_after: Option<usize>,
     /// Told each time a stalled server (`stall_reads`, `stall_jump_after`)
@@ -136,6 +142,8 @@ impl TestServer {
             x11_probe: None,
             x11_flood: None,
             jump_x11_probe: None,
+            jump_close_probe: None,
+            jump_keeps_channel: None,
             stall_jump_after: None,
             frozen: None,
             pty_sizes: None,
@@ -161,6 +169,8 @@ impl server::Server for TestServer {
             x11_probe: self.x11_probe.clone(),
             x11_flood: self.x11_flood.clone(),
             jump_x11_probe: self.jump_x11_probe.clone(),
+            jump_close_probe: self.jump_close_probe.clone(),
+            jump_keeps_channel: self.jump_keeps_channel.clone(),
             stall_jump_after: self.stall_jump_after,
             frozen: self.frozen.clone(),
             pty_sizes: self.pty_sizes.clone(),

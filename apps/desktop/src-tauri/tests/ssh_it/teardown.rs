@@ -1,13 +1,25 @@
 use crate::support::{
-    await_session_count, await_settled, connector_with, jump_hop, local_target, new_session,
-    new_sink, password_creds, pw_params, recv_timeout, seed_trusted, spawn_error_reporting_server,
-    spawn_stalled_server, spawn_stray_channel_server, spawn_test_server, TEST_PASSWORD,
+    await_session_count, await_settled, connector_with, jump_hop, local_target, new_prompter,
+    new_session, new_sink, password_creds, pw_params, read_until_marker, recv_timeout,
+    seed_trusted, server_config, spawn_error_reporting_server, spawn_server, spawn_stalled_server,
+    spawn_stray_channel_server, spawn_test_server, TestServer, TEST_PASSWORD,
 };
-use dasshboard_lib::session::{spawn_shell, ConnectParams};
+use dasshboard_lib::session::{spawn_shell, test_connection, ConnectParams};
 use dasshboard_lib::session_registry::SessionRegistry;
 use dasshboard_lib::session_sink::SessionStatus;
+use dasshboard_lib::ssh::params::AuthCredentials;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// Wait for the shell's first echo. `Connected` comes before the shell channel
+/// is open, and a server reply that reaches a socket the client already closed
+/// resets the connection (Windows reports it to the server).
+async fn await_shell(registry: &SessionRegistry, output: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
+    registry.write_stdin("s1", b"ping\n".to_vec()).await;
+    let seen = read_until_marker(output, b"ping\n").await;
+    assert_eq!(seen, b"ping\n", "the shell never echoed");
+}
 
 /// App-close: `disconnect_all` must gracefully close every live
 /// session and settle `session_count()` back to 0. Brings up 3 concurrent live
@@ -131,6 +143,7 @@ async fn a_disconnect_closes_the_connection_cleanly() {
     );
     let (status, message) = await_settled(&mut chans.status_rx).await;
     assert_eq!(status, SessionStatus::Connected, "message={message:?}");
+    await_shell(&registry, &mut chans.data_rx).await;
 
     registry.disconnect("s1");
     await_session_count(&registry, 0).await;
@@ -159,6 +172,7 @@ async fn a_disconnect_closes_the_target_and_jump_host_cleanly() {
     spawn_shell(&registry, &ssh, new_session("s1", sink), params, prompter);
     let (status, message) = await_settled(&mut chans.status_rx).await;
     assert_eq!(status, SessionStatus::Connected, "message={message:?}");
+    await_shell(&registry, &mut chans.data_rx).await;
 
     registry.disconnect("s1");
     await_session_count(&registry, 0).await;
@@ -167,6 +181,73 @@ async fn a_disconnect_closes_the_target_and_jump_host_cleanly() {
     assert_eq!(error, None, "the jump host saw the connection drop");
     let error = recv_timeout(&mut target_errors, Duration::from_millis(500)).await;
     assert_eq!(error, None, "the target saw the connection drop");
+}
+
+/// The jump host's close of the target's channel is its last word on it: a
+/// client that leaves earlier resets the connection when that close arrives.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_disconnect_waits_for_the_jump_host_to_close_the_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let target_port = spawn_test_server(TEST_PASSWORD).await;
+    let (probe, mut still_connected) = mpsc::unbounded_channel();
+    let (errors, mut jump_errors) = mpsc::unbounded_channel();
+    let jump_server = TestServer {
+        bridge_direct_tcpip: true,
+        jump_close_probe: Some(probe),
+        session_errors: Some(errors),
+        ..TestServer::new(TEST_PASSWORD)
+    };
+    let jump_port = spawn_server(jump_server, server_config(Duration::from_secs(30))).await;
+    seed_trusted(dir.path(), target_port);
+    seed_trusted(dir.path(), jump_port);
+    let registry = Arc::new(SessionRegistry::new());
+    let ssh = connector_with(dir.path(), Duration::from_secs(60));
+    let (sink, prompter, mut chans) = new_sink();
+    let jump = jump_hop(jump_port, TEST_PASSWORD);
+    let params = ConnectParams {
+        target: local_target(target_port, password_creds(), Some(jump)),
+        ..pw_params(target_port)
+    };
+    spawn_shell(&registry, &ssh, new_session("s1", sink), params, prompter);
+    let (status, message) = await_settled(&mut chans.status_rx).await;
+    assert_eq!(status, SessionStatus::Connected, "message={message:?}");
+    await_shell(&registry, &mut chans.data_rx).await;
+
+    registry.disconnect("s1");
+
+    let connected = recv_timeout(&mut still_connected, Duration::from_secs(5)).await;
+    assert_eq!(connected, Some(true), "the client left before the close");
+    let error = recv_timeout(&mut jump_errors, Duration::from_millis(500)).await;
+    assert_eq!(error, None, "the jump host saw the connection drop");
+}
+
+/// A jump host that never closes the target's channel is given up on: an
+/// abandoned connect must not leave its connection open.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_abandoned_connect_leaves_a_jump_host_that_keeps_the_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let target_port = spawn_test_server(TEST_PASSWORD).await;
+    let (gone, mut jump_connection_ended) = mpsc::unbounded_channel();
+    let jump_server = TestServer {
+        bridge_direct_tcpip: true,
+        jump_keeps_channel: Some(gone),
+        ..TestServer::new(TEST_PASSWORD)
+    };
+    // Far past the wait below, so the server's own timeout cannot end it.
+    let jump_port = spawn_server(jump_server, server_config(Duration::from_secs(120))).await;
+    seed_trusted(dir.path(), target_port);
+    seed_trusted(dir.path(), jump_port);
+    let ssh = connector_with(dir.path(), Duration::from_secs(60));
+    let (prompter, _prompts) = new_prompter();
+    let jump = Some(jump_hop(jump_port, TEST_PASSWORD));
+    let wrong_creds = AuthCredentials::Password("wrong".to_string());
+
+    let target = local_target(target_port, wrong_creds, jump);
+    let outcome = test_connection(&ssh, target, prompter).await;
+
+    assert!(outcome.is_err(), "the target login must fail");
+    let ended = recv_timeout(&mut jump_connection_ended, Duration::from_secs(20)).await;
+    assert_eq!(ended, Some(()), "the jump connection was left open");
 }
 
 /// Rapid connect/disconnect churn must not leak tasks or

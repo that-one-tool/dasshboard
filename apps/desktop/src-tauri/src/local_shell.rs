@@ -543,7 +543,8 @@ impl PtyReader {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session_registry::{open_channels, SessionRegistry};
+    #[cfg(unix)]
+    use crate::session_registry::open_channels;
     use crate::session_sink::testing::RecordingSink;
 
     fn spawn_shell(registry: &Arc<SessionRegistry>, shell: &str, sink: &Arc<RecordingSink>) {

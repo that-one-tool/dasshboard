@@ -8,6 +8,7 @@ mod deadline;
 mod establish;
 pub(crate) mod handler;
 mod interactive_auth;
+mod jump_channel;
 pub(crate) mod latency;
 pub mod params;
 pub mod prompts;

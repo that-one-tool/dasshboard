@@ -80,6 +80,10 @@ the layout module by module.
   `npx eslint . --prune-suppressions` after a fix). Clippy's limits live in
   `src-tauri/clippy.toml`, and the coverage floor in `vite.config.ts`: lower
   the limits and raise the floor as code improves, never the reverse.
+- **CI**: `desktop-check.yml` runs the whole gate on Linux, and clippy and
+  `cargo test` on macOS and Windows, for each pull request and before each
+  release. Warnings are errors there, so a helper or import used only by
+  `cfg(unix)` tests must be `cfg(unix)` itself.
 
 ## Adding things
 
