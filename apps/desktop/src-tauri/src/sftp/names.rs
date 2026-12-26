@@ -74,8 +74,11 @@ mod tests {
     fn a_download_target_windows_cant_store_is_refused() {
         // `x::$DATA` would write an alternate data stream; `aux` opens a device.
         for name in ["aux", "x::$DATA", "a:b", "name."] {
-            let target = Path::new("C:\\Users\\me\\Downloads").join(name);
-            assert!(ensure_storable_target(&target).is_err(), "{name:?}");
+            // As one string, the way the frontend sends it: `Path::join` reads
+            // `a:` as a drive and drops the folder.
+            let target = format!(r"C:\Users\me\Downloads\{name}");
+            let refused = ensure_storable_target(Path::new(&target)).is_err();
+            assert!(refused, "{name:?}");
         }
     }
 

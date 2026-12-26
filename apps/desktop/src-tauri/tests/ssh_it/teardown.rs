@@ -1,13 +1,24 @@
 use crate::support::{
     await_session_count, await_settled, connector_with, jump_hop, local_target, new_session,
-    new_sink, password_creds, pw_params, recv_timeout, seed_trusted, spawn_error_reporting_server,
-    spawn_stalled_server, spawn_stray_channel_server, spawn_test_server, TEST_PASSWORD,
+    new_sink, password_creds, pw_params, read_until_marker, recv_timeout, seed_trusted,
+    spawn_error_reporting_server, spawn_stalled_server, spawn_stray_channel_server,
+    spawn_test_server, TEST_PASSWORD,
 };
 use dasshboard_lib::session::{spawn_shell, ConnectParams};
 use dasshboard_lib::session_registry::SessionRegistry;
 use dasshboard_lib::session_sink::SessionStatus;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// Wait for the shell's first echo. `Connected` comes before the shell channel
+/// is open, and a server reply that reaches a socket the client already closed
+/// resets the connection (Windows reports it to the server).
+async fn await_shell(registry: &SessionRegistry, output: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
+    registry.write_stdin("s1", b"ping\n".to_vec()).await;
+    let seen = read_until_marker(output, b"ping\n").await;
+    assert_eq!(seen, b"ping\n", "the shell never echoed");
+}
 
 /// App-close: `disconnect_all` must gracefully close every live
 /// session and settle `session_count()` back to 0. Brings up 3 concurrent live
@@ -131,6 +142,7 @@ async fn a_disconnect_closes_the_connection_cleanly() {
     );
     let (status, message) = await_settled(&mut chans.status_rx).await;
     assert_eq!(status, SessionStatus::Connected, "message={message:?}");
+    await_shell(&registry, &mut chans.data_rx).await;
 
     registry.disconnect("s1");
     await_session_count(&registry, 0).await;
@@ -159,6 +171,7 @@ async fn a_disconnect_closes_the_target_and_jump_host_cleanly() {
     spawn_shell(&registry, &ssh, new_session("s1", sink), params, prompter);
     let (status, message) = await_settled(&mut chans.status_rx).await;
     assert_eq!(status, SessionStatus::Connected, "message={message:?}");
+    await_shell(&registry, &mut chans.data_rx).await;
 
     registry.disconnect("s1");
     await_session_count(&registry, 0).await;

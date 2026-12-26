@@ -141,13 +141,17 @@ async fn a_client_too_far_behind_is_closed_alone() {
 
     // Flood the echo and never read it back, keeping the socket open.
     let mut stalled = connect_local(local_port).await;
-    let flood = tokio::spawn(async move { stalled.write_all(&vec![0u8; 64 << 20]).await });
+    // Until a write fails: Windows takes one huge write whole, so a fixed
+    // amount can all be sent before the connection is closed.
+    let flood = tokio::spawn(async move {
+        let chunk = vec![0u8; FLOOD_CHUNK];
+        while stalled.write_all(&chunk).await.is_ok() {}
+    });
 
-    let cut = tokio::time::timeout(STUCK, flood)
+    tokio::time::timeout(STUCK, flood)
         .await
         .expect("the stalled client must be cut off")
         .unwrap();
-    assert!(cut.is_err(), "its connection is closed under it");
     let mut other = connect_local(local_port).await;
     assert_echoes_within(&mut other, STUCK).await;
     manager.stop_tunnel("t1").await;
